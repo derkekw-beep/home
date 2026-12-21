@@ -1,4 +1,5 @@
-// Oberfläche des Planers: Kalender (Zeitstrahl + Monat), Einkaufsliste, To-dos, Einstellungen, Einrichtung.
+// Oberfläche des Planers: Rahmen, Kalender (Zeitstrahl + Monat), Einkaufsliste, To-dos, Einstellungen, Einrichtung.
+// Die Heute-Seite und das Plus für alles stehen in heute.js, die zwei Figuren oben in duo.js.
 import * as M from './model.js';
 import * as S from './smart.js';
 import * as X from './extra.js';
@@ -6,28 +7,42 @@ import * as RC from './recipes.js';
 import { createStore } from './store.js';
 import { API, LOCAL } from './config.js';
 import * as Push from './push.js';
-import { $, today, nowMin, fmtDay, h, icon, play, known, knownDone, buddy, buddyLife, buddyDo, cheer, giveFile, toast, swipe, confirmBtn, seg, field, toastAction, swipeRow } from './ui.js';
+import { $, today, nowMin, fmtDay, h, icon, play, known, knownDone, giveFile, focusSoon, toast, swipe, confirmBtn, seg, field, toastAction, swipeRow } from './ui.js';
+import { duo, duoLife, duoDo, setDuo, setMood, setLines, hush, cheer } from './duo.js';
+import { createHome } from './heute.js';
 import { LOOKS, INTRO, TOURS, NEWS } from './texte.js';
 
 const store = createStore({ storage: localStorage, fetchFn: (u, i) => fetch(u, i), api: API });
 const root = document.getElementById('app');
-const ui = { tab: 'cal', day: M.ymd(new Date()), month: false, filter: '', follow: true };
-{ const t = new URLSearchParams(location.search).get('tab'); if (['cal', 'shop', 'todo'].includes(t)) ui.tab = t; }
+const TAB_IDS = ['home', 'cal', 'shop', 'todo'];
+const ui = { tab: 'home', day: M.ymd(new Date()), month: false, filter: '', follow: true };
 
 // ---- Aussehen (je Gerät): Hell/Dunkel und Farbthema --------------------------------------------
-const prefs = { theme: 'auto', look: 'indigo', buddy: 'cute', start: 'cal', card: 'open', mode: 'day', mute: [] };   // buddy: 'cute' (süß) | 'plain' (schlicht) | 'off'
-try { Object.assign(prefs, JSON.parse(localStorage.getItem('zweiplan-prefs') || '{}')); } catch { /* Standard */ }
+const prefs = { v: 3, theme: 'auto', look: 'indigo', buddy: 'cute', start: 'home', mode: 'day', mute: [] };   // buddy: 'cute' (lebendig) | 'plain' (ruhig) | 'off'
+try {
+  const old = JSON.parse(localStorage.getItem('zweiplan-prefs') || 'null');
+  if (old) { if (!(old.v >= 3)) { old.v = 3; if (old.start === 'cal') old.start = 'home'; } Object.assign(prefs, old); }   // vor 3.0 war „Kalender“ die Voreinstellung
+} catch { /* Standard */ }
+// Eine CSS-Farbe (auch gemischt) als #rrggbb – die Statusleiste versteht nur einfache Farben
+function flatColor(css) {
+  const probe = h('i', { style: `color:${css};transition:none` });
+  document.body.append(probe);
+  const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  c.fillStyle = getComputedStyle(probe).color; probe.remove();
+  c.fillRect(0, 0, 1, 1);
+  return `#${[...c.getImageData(0, 0, 1, 1).data].slice(0, 3).map(x => x.toString(16).padStart(2, '0')).join('')}`;
+}
 function applyPrefs(saveIt) {
   const el = document.documentElement;
   if (prefs.theme === 'auto') delete el.dataset.theme; else el.dataset.theme = prefs.theme;
   el.dataset.look = LOOKS.some(l => l[0] === prefs.look) ? prefs.look : 'indigo';
   el.dataset.buddy = ['cute', 'plain', 'off'].includes(prefs.buddy) ? prefs.buddy : 'cute';
-  const bg = getComputedStyle(el).getPropertyValue('--bg-flat').trim();     // Farbe der Statusleiste mitziehen
+  const bg = flatColor('var(--bg)');                                       // Farbe der Statusleiste mitziehen
   if (bg) for (const m of document.querySelectorAll('meta[name=theme-color]')) { m.removeAttribute('media'); m.content = bg; }
   if (saveIt) try { localStorage.setItem('zweiplan-prefs', JSON.stringify(prefs)); } catch { /* egal */ }
 }
 applyPrefs(false);
-if (!new URLSearchParams(location.search).get('tab') && ['cal', 'shop', 'todo'].includes(prefs.start)) ui.tab = prefs.start;
+{ const t = new URLSearchParams(location.search).get('tab'); ui.tab = TAB_IDS.includes(t) ? t : TAB_IDS.includes(prefs.start) ? prefs.start : 'home'; }
 ui.mode = prefs.mode === 'week' ? 'week' : 'day';
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyPrefs(false));
 
@@ -63,12 +78,29 @@ function openSheet(title, ...content) {
   closeSheet(true);
   const wrap = h('div', { class: 'sheet-wrap', onclick: e => { if (e.target === wrap) closeSheet(); } },
     h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Schließen', onclick: () => closeSheet() }, icon('x'))),
+      h('div', { class: 'sheet-head' }, h('i', { class: 'grab' }), h('h2', {}, title), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Schließen', onclick: () => closeSheet() }, icon('x'))),
       h('div', { class: 'sheet-body' }, content)));
   document.body.append(wrap);
+  hush();
+  $('#toast')?.classList.remove('on', 'act');             // ein alter Hinweis würde den Titel verdecken
+  pullDown(wrap, wrap.firstChild);
   requestAnimationFrame(() => wrap.classList.add('open'));
   sheet = wrap;
   return wrap;
+}
+// Am Kopf nach unten ziehen schließt das Fenster
+function pullDown(wrap, box) {
+  const head = box.firstChild;
+  let y0 = null, dy = 0, t0 = 0;
+  head.addEventListener('touchstart', e => { if (e.touches.length !== 1 || e.target.closest('button')) return; y0 = e.touches[0].clientY; dy = 0; t0 = Date.now(); box.classList.add('drag'); }, { passive: true });
+  head.addEventListener('touchmove', e => { if (y0 === null) return; if (e.cancelable) e.preventDefault(); dy = Math.max(0, e.touches[0].clientY - y0); box.style.transform = `translateY(${dy}px)`; }, { passive: false });
+  const end = () => {
+    if (y0 === null) return;
+    y0 = null; box.classList.remove('drag'); box.style.transform = '';
+    if ((dy > 110 || (dy > 40 && Date.now() - t0 < 260)) && sheet === wrap) closeSheet();
+  };
+  head.addEventListener('touchend', end, { passive: true });
+  head.addEventListener('touchcancel', end, { passive: true });
 }
 function closeSheet(now = false) {
   if (!sheet) return;
@@ -79,24 +111,45 @@ function closeSheet(now = false) {
 }
 
 // ---- Rahmen: Kopf, Ansicht, Reiter ------------------------------------------------------------
-const TABS = [{ id: 'cal', label: 'Kalender', icon: 'cal' }, { id: 'shop', label: 'Einkauf', icon: 'cart' }, { id: 'todo', label: 'To-dos', icon: 'todo' }];
+const TABS = [{ id: 'home', label: 'Heute', icon: 'home' }, { id: 'cal', label: 'Kalender', icon: 'cal' }, { id: 'shop', label: 'Einkauf', icon: 'cart' }, { id: 'todo', label: 'To-dos', icon: 'todo' }];
 const views = {};
 
 function buildShell() {
-  buddyLife();
+  const tabBtn = t => h('button', { class: 'tab', type: 'button', 'data-tab': t.id, onclick: () => setTab(t.id) }, icon(t.icon), h('span', {}, t.label), h('i', { class: 'badge' }));
   root.replaceChildren(
     h('header', { class: 'top' },
       h('div', { class: 'top-left', id: 'topLeft' }),
-      buddy(),
+      duo(),
       h('div', { class: 'top-right' },
-        h('button', { class: 'pill', id: 'btnToday', type: 'button', onclick: () => goDay(today(), true) }, 'Heute'),
-        h('button', { class: 'sync', id: 'syncBadge', type: 'button', onclick: openSettings }),
+        h('button', { class: 'icon-btn', id: 'searchBtn', type: 'button', 'aria-label': 'Suchen', onclick: openSearch }, icon('search')),
         h('button', { class: 'icon-btn', id: 'btnSettings', type: 'button', 'aria-label': 'Einstellungen', onclick: openSettings }, icon('more')))),
+    h('button', { class: 'sync', id: 'syncBadge', type: 'button', onclick: openSettings }),
     h('main', { id: 'view' }),
-    h('button', { class: 'fab', id: 'fab', type: 'button', 'aria-label': 'Neuer Termin', onclick: () => (ui.tab === 'cal' && ui.mode === 'bday' ? openBirthday() : openEvent()) }, icon('plus')),
-    h('nav', { class: 'tabs' }, TABS.map(t =>
-      h('button', { class: 'tab', type: 'button', 'data-tab': t.id, onclick: () => setTab(t.id) }, icon(t.icon), h('span', {}, t.label), h('i', { class: 'badge' })))));
+    h('nav', { class: 'tabs' }, TABS.slice(0, 2).map(tabBtn),
+      h('button', { class: 'fab', id: 'fab', type: 'button', onclick: plus }, icon('plus')), TABS.slice(2).map(tabBtn)));
+  setLines(whatMatters);
+  duoLife();
 }
+// Das Plus in der Mitte trägt ein, was zur Ansicht passt; auf der Heute-Seite nimmt es alles an
+function plus() {
+  if (ui.tab === 'cal') return ui.mode === 'bday' ? openBirthday() : openEvent();
+  if (ui.tab === 'shop' && ui.shop === 'recipe') return openRecipe();
+  if (ui.tab === 'shop' && ui.shop === 'plan') return openMeal(today());
+  const quick = ui.store ? null : $('.quick input');
+  if (!quick) return home.openPlus(ui.tab === 'shop' ? 'shop' : '');
+  $('#view').scrollTo({ top: 0, behavior: 'smooth' });
+  quick.focus({ preventScroll: true });
+}
+const plusLabel = () => (ui.tab === 'cal' ? (ui.mode === 'bday' ? 'Neuer Geburtstag' : 'Neuer Termin') : ui.tab === 'todo' ? 'Neue Aufgabe' : ui.tab === 'home' ? 'Eintragen' : { recipe: 'Neues Rezept', plan: 'Gericht für heute' }[ui.shop] || 'Neuer Eintrag');
+// Was die zwei Figuren oben auf einen Tipp sagen, und wohin ihr Knopf führt
+function whatMatters() {
+  const ot = person(M.other(store.me)), z = store.get(`zettel-${ot.id}`);
+  const go = { off: ['Abgleich', openSettings], event: ['Zeigen', l => openEvent(l.id)], zettel: ['Antworten', openZettel], todo: ['Zeigen', l => { setTab('todo'); if (l.id) openTodo(l.id); }], day: ['Zeigen', l => showDay(l.day)], shop: ['Zur Liste', () => showShop('list')], pair: ['Verbinden', openSettings] };
+  return S.duoLines({ events: store.all('event'), todos: store.all('todo'), shop: store.all('shop'), zettel: (z && z.text) || '', me: store.me, name: ot.named ? ot.name : '', today: today(), now: nowMin(), off: ['offline', 'error', 'denied'].includes(store.status), pending: store.pending })
+    .map(l => (go[l.k] ? { text: l.text, label: go[l.k][0], go: () => go[l.k][1](l) } : l));
+}
+function showDay(d) { ui.mode = 'day'; prefs.mode = 'day'; applyPrefs(true); if (ui.tab !== 'cal') setTab('cal'); goDay(d, true); }
+function showShop(part) { ui.shop = part; ui.planDay = today(); setTab('shop'); }
 
 function setTab(id) {
   if (id !== 'shop' && ui.store) { ui.store = false; if (wake) { wake.release().catch(() => {}); wake = null; } }
@@ -106,6 +159,7 @@ function setTab(id) {
   v.className = `view-${id}`;
   views[id].mount(v);
   v.scrollTop = 0;
+  hush();
   known.ready = false;
   update();
   play(v, 'in-up');
@@ -117,16 +171,20 @@ function update() {
   for (const b of document.querySelectorAll('.tab')) b.classList.toggle('on', b.dataset.tab === ui.tab);
   const openShop = store.all('shop').filter(i => !i.done).length;
   const dueTodo = store.all('todo').filter(i => !i.done && i.due && i.due <= t && (!i.who || i.who === 'both' || i.who === store.me)).length;
-  const badge = (tab, n) => { const b = $(`.tab[data-tab="${tab}"] .badge`); b.textContent = n || ''; b.classList.toggle('on', n > 0); };
-  badge('shop', openShop); badge('todo', dueTodo);
-  $('#fab').hidden = ui.tab !== 'cal';
-  $('#btnToday').hidden = ui.tab !== 'cal' || ui.day === t;
+  const late = store.all('todo').some(i => !i.done && i.due && i.due < t && (!i.who || i.who === 'both' || i.who === store.me));
+  const badge = (tab, n, cls = '') => { const b = $(`.tab[data-tab="${tab}"] .badge`); if (b.textContent !== String(n || '')) b.textContent = n || ''; b.className = `badge${n > 0 ? ' on' : ''} ${cls}`; };
+  badge('shop', openShop); badge('todo', dueTodo, late ? 'late' : '');
+  $('#fab').setAttribute('aria-label', plusLabel());
+  const me = person(store.me), ot = person(M.other(store.me));
+  setDuo({ colors: [me.color, ot.color], solo: !ot.named, wear: S.duoWear(t, S.birthdays(store.all('event'), t).some(b => b.days === 0)) });
   const left = $('#topLeft');
   if (ui.tab === 'cal') {
     left.replaceChildren(h('button', { class: 'month-btn', id: 'btnMonth', type: 'button', 'aria-expanded': String(ui.month), onclick: () => { ui.month = !ui.month; update(); play($('#calHead .days'), 'in-pop'); } },
       h('span', {}, fmtDay(ui.day, ui.day.slice(0, 4) === t.slice(0, 4) ? { month: 'long' } : { month: 'short', year: 'numeric' })), icon('down', ui.month ? 'flip' : '')));
+  } else if (ui.tab === 'home') {
+    left.replaceChildren(h('h1', {}, fmtDay(t, { weekday: 'long' }), h('small', {}, fmtDay(t, { day: 'numeric', month: 'long' }))));
   } else {
-    left.replaceChildren(h('h1', {}, ui.tab === 'shop' ? 'Einkaufsliste' : 'To-dos'));
+    left.replaceChildren(h('h1', {}, ui.tab === 'todo' ? 'To-dos' : { stock: 'Vorrat', recipe: 'Rezepte', plan: 'Essensplan' }[ui.store ? '' : ui.shop] || 'Einkaufsliste'));
   }
   views[ui.tab].update();
   updateSync();
@@ -136,17 +194,14 @@ function updateSync() {
   const b = $('#syncBadge');
   if (!b) return;
   const s = store.status, n = store.pending;
-  const [cls, text, label] = s === 'denied' ? ['bad', 'Kein Zugang', 'Abgleich: kein Zugang']
-    : s === 'offline' || s === 'error' ? ['off', n ? `Offline · ${n}` : 'Offline', 'Abgleich: offline']
-    : s === 'busy' && n ? ['busy', '', 'Abgleich läuft']
-    : ['ok', '', 'Abgeglichen'];
+  const [cls, text] = s === 'denied' ? ['bad', 'Kein Zugang zum Abgleich. Antippen für Einzelheiten.']
+    : s === 'offline' || s === 'error' ? ['off', n ? `Offline: ${n} ${n === 1 ? 'Änderung wartet' : 'Änderungen warten'} auf Netz` : 'Offline. Eintragen geht trotzdem.']
+    : s === 'busy' && n ? ['busy', ''] : ['ok', ''];
   b.className = `sync ${cls}`;
-  b.textContent = text;
-  b.setAttribute('aria-label', label);
+  if (b.textContent !== text) b.textContent = text;
   b.dataset.state = cls;
-  b.hidden = cls === 'ok' || cls === 'busy';             // solange alles gut ist, zeigt das der Begleiter
-  const face = $('#buddy');
-  if (face) { face.classList.toggle('sad', cls === 'off' || cls === 'bad'); face.classList.toggle('busy', cls === 'busy'); }
+  b.hidden = cls === 'ok' || cls === 'busy';             // solange alles gut ist, sieht man das an den beiden oben
+  setMood({ away: cls === 'off' || cls === 'bad', busy: cls === 'busy' });
 }
 
 // ---- Kalender ---------------------------------------------------------------------------------
@@ -174,7 +229,7 @@ function eventRow(main, e) {
 
 views.cal = {
   mount(v) {
-    v.append(h('div', { id: 'calHead' }), h('div', { id: 'calDay' }));
+    v.append(h('div', { id: 'calHead' }), h('div', { id: 'calTools' }), h('div', { id: 'calDay' }));
     swipe($('#calHead'), () => (ui.month ? moveMonth(1) : moveDay(7)), () => (ui.month ? moveMonth(-1) : moveDay(-7)));
     swipe($('#calDay'), () => { if (ui.mode !== 'bday') moveDay(ui.mode === 'week' ? 7 : 1); }, () => { if (ui.mode !== 'bday') moveDay(ui.mode === 'week' ? -7 : -1); });
   },
@@ -207,19 +262,16 @@ views.cal = {
     const diff = M.dayDiff(t, ui.day);
     const rel = diff === 0 ? 'Heute' : diff === 1 ? 'Morgen' : diff === -1 ? 'Gestern' : '';
     const week = M.weekOf(ui.day), hol = X.holidayOn(ui.day);
-    const tools = h('div', { class: 'day-tools' },
-      seg([['day', 'Tag'], ['week', 'Woche'], ['bday', '🎂']], ui.mode, setMode, 'mini'),
-      h('button', { type: 'button', class: 'icon-btn small', id: 'searchBtn', 'aria-label': 'Suchen', onclick: openSearch }, icon('search')));
-    if (ui.mode === 'bday') { $('#calDay').replaceChildren(h('div', { class: 'day-title' }, h('b', {}, 'Geburtstage'), h('span', { class: 'grow' }), tools), birthdayList(events, t)); return; }
+    $('#calTools').replaceChildren(seg([['day', 'Tag'], ['week', 'Woche'], ['bday', '🎂 Geburtstage']], ui.mode, setMode, 'mini'),
+      h('button', { class: 'pill', id: 'btnToday', type: 'button', hidden: ui.day === t || ui.mode === 'bday', onclick: () => goDay(today(), true) }, 'Heute'));
+    if (ui.mode === 'bday') { $('#calDay').replaceChildren(birthdayList(events, t)); return; }
     if (ui.mode === 'week') {
       $('#calDay').replaceChildren(
-        h('div', { class: 'day-title' }, h('b', {}, `KW ${X.isoWeek(ui.day)}`), h('span', { class: 'grow' }, `${Number(week[0].slice(8))}.${week[0].slice(5, 7) === week[6].slice(5, 7) ? '' : ` ${fmtDay(week[0], { month: 'short' })}`} – ${fmtDay(week[6], { day: 'numeric', month: 'long' })}`), tools),
+        h('div', { class: 'day-title' }, h('b', {}, `KW ${X.isoWeek(ui.day)}`), h('span', {}, `${Number(week[0].slice(8))}.${week[0].slice(5, 7) === week[6].slice(5, 7) ? '' : ` ${fmtDay(week[0], { month: 'long' })}`} – ${fmtDay(week[6], { day: 'numeric', month: 'long' })}`)),
         agenda(week, events, todos, t));
       return;
     }
-    const kids = [h('div', { class: 'day-title' }, rel ? h('b', {}, rel) : null,
-      h('span', { class: 'grow' }, fmtDay(ui.day, { weekday: rel ? 'short' : 'long', day: 'numeric', month: 'long' }), hol ? h('em', { class: 'hol-name' }, ` · ${hol}`) : null), tools)];
-    if (ui.day === t) kids.push(todayCard(events));
+    const kids = [h('div', { class: 'day-title' }, rel ? h('b', {}, rel) : null, h(rel ? 'span' : 'b', {}, fmtDay(ui.day, { weekday: 'long', day: 'numeric', month: 'long' })), hol ? h('em', { class: 'hol-name' }, hol) : null)];
 
     if (allDay.length || due.length) {
       kids.push(h('div', { class: 'allday' },
@@ -236,22 +288,24 @@ views.cal = {
     } else {
       const now = nowMin();
       let nowShown = ui.day !== t;
-      const line = () => { nowShown = true; return h('div', { class: 'now' }, h('span', {}, `Jetzt · ${M.fmtTime(now)}`)); };
+      const line = () => { nowShown = true; return h('div', { class: 'now' }, h('span', {}, `Jetzt, ${M.fmtTime(now)}`)); };
       const tl = h('div', { class: 'timeline' });
       const gone = ui.day === t ? timed.filter(e => (e.start || 0) + (e.dur || 0) <= now).length : 0;
       const fold = gone >= 2 && !ui.showPast;                    // heute schon Vorbeigegangenes zusammenfalten
-      if (fold) tl.append(h('button', { type: 'button', class: 'fold', id: 'foldBtn', onclick: () => { ui.showPast = true; update(); } }, `✓ ${gone} Termine sind schon vorbei · anzeigen`));
+      if (fold) tl.append(h('button', { type: 'button', class: 'fold', id: 'foldBtn', onclick: () => { ui.showPast = true; update(); } }, `${gone} Termine sind schon vorbei. Anzeigen`));
       for (const r of M.dayPlan(timed)) {
         if (fold && (r.kind === 'gap' ? r.to <= now : r.end <= now)) continue;
         if (r.kind === 'gap') {
-          if (!nowShown && now >= r.from && now < r.to) tl.append(line());
-          tl.append(h('button', { type: 'button', class: 'gap', 'aria-label': `Freie Zeit ab ${M.fmtTime(r.from)}: Termin eintragen`, onclick: () => openEvent(null, { start: r.from, dur: Math.min(60, r.min) }) }, h('span', {}, `＋ ${M.fmtDur(r.min)} frei`)));
+          const mid = !nowShown && now >= r.from && now < r.to;       // mittendrin zählt nur, was ab jetzt noch frei ist
+          if (mid) tl.append(line());
+          const from = mid ? Math.max(r.from, Math.ceil(now / 15) * 15) : r.from, left = r.to - (mid ? now : r.from);
+          if (left >= 15) tl.append(h('button', { type: 'button', class: 'gap', 'aria-label': `Freie Zeit ab ${M.fmtTime(from)}: Termin eintragen`, onclick: () => openEvent(null, { start: from, dur: Math.max(15, Math.min(60, r.to - from)) }) }, h('span', {}, `＋ ${M.fmtDur(left)} frei`)));
           continue;
         }
         const e = r.ev, live = ui.day === t && now >= r.start && now < r.end, past = ui.day < t || (ui.day === t && r.end <= now);
         if (!nowShown && now < r.start) tl.append(line());
         if (live) nowShown = true;
-        const sub = [`${M.fmtTime(r.start)} – ${M.fmtTime(r.end)}`, e.dur ? M.fmtDur(e.dur) : null].filter(Boolean).join(' · ');
+        const sub = `bis ${M.fmtTime(r.end)}${e.dur ? ` (${M.fmtDur(e.dur)})` : ''}`;
         tl.append(eventRow(h('button', { type: 'button', class: `ev${past ? ' past' : ''}${live ? ' live' : ''}`, 'data-id': e.id, style: `${whoVars(e.who)};--h:${Math.round(Math.max(52, Math.min(140, 34 + (e.dur || 0) * 0.45)))}px`, onclick: () => openEvent(e.id) },
           h('span', { class: 'ev-time' }, M.fmtTime(r.start)),
           h('span', { class: 'ev-rail' }, h('span', { class: 'ev-pill' }, e.icon || '📌')),
@@ -268,44 +322,16 @@ views.cal = {
   },
 };
 
-function todayCard(events) {
-  const t = today(), now = nowMin(), me = person(store.me), ot = person(M.other(store.me));
-  const next = S.upNext(events, t, now);
-  const openShop = store.all('shop').filter(i => !i.done).length;
-  const due = store.all('todo').filter(i => !i.done && i.due && i.due <= t && (!i.who || i.who === 'both' || i.who === store.me)).length;
-  const theirs = store.get(`zettel-${ot.id}`), mine = store.get(`zettel-${store.me}`);
+// Vorschlag auf der Heute-Seite: der nächste Abend, an dem bei keinem von beiden etwas steht
+function eveningPrompt(events, t, now) {
   const free = S.freeEvening(events, t, now, 7);
   let hidden = '';
   try { hidden = localStorage.getItem('zweiplan-idee') || ''; } catch { /* egal */ }
-  const n = free ? M.dayDiff(t, free) : 0;
-  const when = n === 0 ? 'Heute Abend' : n === 1 ? 'Morgen Abend' : `Am ${fmtDay(free || t, { weekday: 'long' })}abend`;
-  const small = prefs.card === 'small';
-  const fold = h('button', { type: 'button', class: 'card-fold', id: 'cardFold', 'aria-label': small ? 'Karte aufklappen' : 'Karte einklappen', 'aria-expanded': String(!small), onclick: () => { prefs.card = small ? 'open' : 'small'; applyPrefs(true); update(); } }, icon('down', small ? '' : 'flip'));
-  if (small) return h('section', { class: 'today-card small', style: whoVars('both') }, fold,
-    h('div', { class: 'hello' }, h('span', { class: 'hello-emo' }, S.greetIcon(new Date().getHours())), `${S.greeting(new Date().getHours())}, ${me.name}`),
-    h('div', { class: 'next' }, next
-      ? [h('span', { class: 'emo' }, next.ev.icon || '📌'), h('span', {}, h('b', {}, next.ev.title), next.live ? ` läuft noch ${M.fmtDur(next.min)}` : ` ${S.inText(next.min)}`)]
-      : 'Heute steht nichts mehr im Kalender.'),
-    theirs && theirs.text ? h('div', { class: 'zettel' }, h('span', { class: 'emo' }, '💌'), h('span', {}, h('b', {}, `${ot.name}: `), theirs.text)) : null);
-  return h('section', { class: 'today-card', style: whoVars('both') }, fold,
-    h('div', { class: 'hello' }, h('span', { class: 'hello-emo' }, S.greetIcon(new Date().getHours())), `${S.greeting(new Date().getHours())}, ${me.name}`),
-    h('div', { class: 'next' }, next
-      ? [h('span', { class: 'emo' }, next.ev.icon || '📌'), h('span', {}, h('b', {}, next.ev.title), next.live ? ` läuft noch ${M.fmtDur(next.min)}` : ` ${S.inText(next.min)}`)]
-      : 'Heute steht nichts mehr im Kalender.'),
-    h('div', { class: 'stat-row' },
-      h('button', { type: 'button', class: 'stat', onclick: () => setTab('shop') }, openShop ? `🛒 ${openShop} ${openShop === 1 ? 'fehlt' : 'fehlen'}` : '🛒 Liste leer'),
-      h('button', { type: 'button', class: 'stat', onclick: () => setTab('todo') }, due ? `✅ ${due} fällig` : '✅ nichts fällig'),
-      (m => (m && m.title ? h('button', { type: 'button', class: 'stat', id: 'mealToday', onclick: () => { ui.shop = 'plan'; ui.planDay = t; setTab('shop'); } }, `🍽️ ${m.title}`) : null))(store.get(`meal-${t}`)),
-      S.countdowns(events, t).map(c => h('button', { type: 'button', class: 'stat count', onclick: () => goDay(c.date) }, `${c.ev.icon || '📌'} ${c.ev.title} ${S.daysText(c.days)}`))),
-    theirs && theirs.text ? h('div', { class: 'zettel' }, h('span', { class: 'emo' }, '💌'), h('span', {}, h('b', {}, `${ot.name}: `), theirs.text)) : null,
-    ot.named ? h('button', { type: 'button', class: 'zettel-btn', id: 'zettelBtn', onclick: openZettel }, mine && mine.text ? `Dein Zettel: „${mine.text}“` : `💬 Zettel für ${ot.name} schreiben`)
-      : h('button', { type: 'button', class: 'zettel-btn', onclick: openSettings }, '👋 Zweites Handy verbinden: Paar-Code anzeigen'),
-    giftPrompt(events),
-    bellPrompt(),
-    ot.named && free && hidden !== free ? h('div', { class: 'idea' },
-      h('span', { class: 'grow' }, `💡 ${when} ist noch frei.`),
-      h('button', { type: 'button', class: 'link', onclick: () => openEvent(null, { date: free, start: 19 * 60, dur: 120, who: 'both', icon: '❤️' }) }, 'Planen'),
-      h('button', { type: 'button', class: 'link muted', 'aria-label': 'Hinweis ausblenden', onclick: () => { try { localStorage.setItem('zweiplan-idee', free); } catch { /* egal */ } update(); } }, '✕')) : null);
+  if (!free || hidden === free || !person(M.other(store.me)).named) return null;
+  const n = M.dayDiff(t, free), when = n === 0 ? 'Heute Abend' : n === 1 ? 'Morgen Abend' : `${fmtDay(free, { weekday: 'long' })}abend`;
+  return h('div', { class: 'idea' }, h('span', { class: 'emo' }, '❤️'), h('span', { class: 'grow' }, `${when} habt ihr beide frei`),
+    h('button', { type: 'button', class: 'pill small', id: 'eveningPlan', onclick: () => openEvent(null, { date: free, start: 19 * 60, dur: 120, who: 'both', icon: '❤️' }) }, 'Planen'),
+    h('button', { type: 'button', class: 'icon-btn small', 'aria-label': 'Hinweis ausblenden', onclick: () => { try { localStorage.setItem('zweiplan-idee', free); } catch { /* egal */ } update(); } }, icon('x')));
 }
 
 // Geburtstagsliste: alle Geburtstage, der nächste zuerst, nach Monaten gegliedert
@@ -348,7 +374,7 @@ function openBirthday() {
     field('Geburtsjahr (wenn ihr es wisst – dann steht das Alter dabei)', yearIn), msg,
     h('p', { class: 'hint' }, 'Der Geburtstag steht jedes Jahr im Kalender. Wer Mitteilungen an hat, wird drei Tage vorher und am Tag selbst erinnert.'),
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', id: 'saveBtn', onclick: save }, 'Eintragen')));
-  setTimeout(() => name.focus(), 60);
+  focusSoon(name);
 }
 
 // Wochenübersicht: sieben Tage untereinander, jeder Termin eine Zeile
@@ -356,7 +382,7 @@ function agenda(week, events, todos, t) {
   return h('div', { class: 'agenda' }, week.map(d => {
     const evs = M.eventsOn(events, d), due = todos.filter(x => x.due === d), hol = X.holidayOn(d);
     return h('section', { class: `ag-day${d === t ? ' today' : ''}${d < t ? ' past' : ''}`, 'data-day': d },
-      h('button', { type: 'button', class: 'ag-head', 'aria-label': `${fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' })} öffnen`, onclick: () => { ui.mode = 'day'; prefs.mode = 'day'; applyPrefs(true); goDay(d, true); if (d === ui.day) update(); } },
+      h('button', { type: 'button', class: 'ag-head', 'aria-label': `${fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' })} öffnen`, onclick: () => showDay(d) },
         h('span', { class: `ag-wd${X.isFree(d) ? ' hol' : ''}` }, fmtDay(d, { weekday: 'short' }).replace('.', '')), h('b', {}, String(Number(d.slice(8)))),
         d === t ? h('span', { class: 'tag now-tag' }, 'Heute') : null, hol ? h('span', { class: 'hol-name' }, hol) : null),
       h('div', { class: 'ag-list' },
@@ -365,7 +391,7 @@ function agenda(week, events, todos, t) {
           h('span', { class: 'ag-title' }, `${e.icon || '📌'} ${X.evTitle(e, d)}`))),
         due.map(x => h('button', { type: 'button', class: 'ag-row todo', 'data-id': x.id, onclick: () => openTodo(x.id) },
           h('span', { class: 'ag-time' }, 'To-do'), h('i', { class: 'dot hollow' }), h('span', { class: 'ag-title' }, x.title))),
-        !evs.length && !due.length ? h('button', { type: 'button', class: 'ag-free', 'aria-label': 'Termin eintragen', onclick: () => openEvent(null, { date: d, start: 9 * 60 }) }, 'frei · ＋') : null));
+        !evs.length && !due.length ? h('button', { type: 'button', class: 'ag-free', 'aria-label': 'Termin eintragen', onclick: () => openEvent(null, { date: d, start: 9 * 60 }) }, 'Frei') : null));
   }));
 }
 
@@ -375,7 +401,7 @@ function openSearch() {
   const LABEL = { todo: 'To-do', shop: 'Einkaufsliste', stock: 'Vorrat', recipe: 'Rezept' };
   const go = hit => {
     closeSheet(true);
-    if (hit.kind === 'event') { ui.mode = 'day'; if (ui.tab !== 'cal') setTab('cal'); goDay(hit.day, true); update(); play($(`[data-id="${hit.it.id}"]`), 'in-pop'); }
+    if (hit.kind === 'event') { showDay(hit.day); play($(`[data-id="${hit.it.id}"]`), 'in-pop'); }
     else if (hit.kind === 'todo') { setTab('todo'); openTodo(hit.it.id); }
     else { ui.shop = hit.kind === 'shop' ? 'list' : hit.kind; setTab('shop'); }
   };
@@ -386,14 +412,14 @@ function openSearch() {
       h('span', { class: 'emo' }, hit.kind === 'event' ? hit.it.icon || '📌' : { todo: '✅', shop: '🛒', stock: '🫙', recipe: '📖' }[hit.kind]),
       h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, hit.kind === 'event' ? X.evTitle(hit.it, hit.day) : hit.it.title),
         h('span', { class: 'row-meta' }, h('span', { class: 'note-mark' }, hit.kind === 'event'
-          ? `${fmtDay(hit.day, { weekday: 'short', day: 'numeric', month: 'short', year: hit.day.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric' })}${hit.it.allDay ? '' : ` · ${M.fmtTime(hit.it.start || 0)}`}${hit.day < today() ? ' · vorbei' : ''}`
-          : `${LABEL[hit.kind]}${hit.it.done ? ' · erledigt' : hit.day ? ` · ${M.dueLabel(hit.day, today()).text}` : ''}`)))))
+          ? `${fmtDay(hit.day, { weekday: 'short', day: 'numeric', month: 'short', year: hit.day.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric' })}${hit.it.allDay ? '' : `, ${M.fmtTime(hit.it.start || 0)}`}${hit.day < today() ? ' (vorbei)' : ''}`
+          : `${LABEL[hit.kind]}${hit.it.done ? ', erledigt' : hit.day ? `, ${M.dueLabel(hit.day, today()).text}` : ''}`)))))
       : [h('p', { class: 'hint pad-all' }, 'Nichts gefunden.')]));
   };
   const input = h('input', { type: 'text', class: 'title-in', id: 'searchIn', placeholder: 'Termin, Aufgabe, Einkauf …', maxLength: 60, enterKeyHint: 'search', autocomplete: 'off', 'aria-label': 'Suchen', oninput: draw });
   out.hidden = true;
   openSheet('Suchen', h('div', { class: 'title-row' }, input), out);
-  setTimeout(() => input.focus(), 60);
+  focusSoon(input);
 }
 
 // Geburtstag in den nächsten Tagen und noch kein Geschenk auf der Liste? Ein Tipp legt das To-do an.
@@ -404,33 +430,33 @@ function giftPrompt(events) {
   if (!g) return null;
   const hide = () => { try { localStorage.setItem('zweiplan-geschenk', JSON.stringify([...hid, g.key].slice(-20))); } catch { /* egal */ } };
   return h('div', { class: 'idea', id: 'giftIdea' },
-    h('span', { class: 'grow' }, `🎁 ${g.days === 1 ? 'Morgen' : `In ${g.days} Tagen`}: ${g.title}`),
-    h('button', { type: 'button', class: 'link', onclick: () => { store.put({ t: 'todo', title: `Geschenk: ${g.title}`, done: false, who: '', due: M.addDays(today(), Math.max(0, g.days - 2)), rep: '', note: '', by: store.me }); toast('Als To-do notiert'); cheer(); } }, 'Geschenk?'),
-    h('button', { type: 'button', class: 'link muted', 'aria-label': 'Hinweis ausblenden', onclick: () => { hide(); update(); } }, '✕'));
+    h('span', { class: 'emo' }, '🎁'), h('span', { class: 'grow' }, `${g.days === 1 ? 'Morgen' : `In ${g.days} Tagen`}: ${g.title}`),
+    h('button', { type: 'button', class: 'pill small', onclick: () => { store.put({ t: 'todo', title: `Geschenk: ${g.title}`, done: false, who: '', due: M.addDays(today(), Math.max(0, g.days - 2)), rep: '', note: '', by: store.me }); toast('Als To-do notiert'); cheer(); } }, 'Geschenk?'),
+    h('button', { type: 'button', class: 'icon-btn small', 'aria-label': 'Hinweis ausblenden', onclick: () => { hide(); update(); } }, icon('x')));
 }
 
-// Einmaliges Angebot auf der Heute-Karte: Mitteilungen einschalten
+// Einmaliges Angebot auf der Heute-Seite: Mitteilungen einschalten
 function bellPrompt() {
   let no = false;
   try { no = localStorage.getItem('zweiplan-glocke') === '1'; } catch { /* egal */ }
   if (no || !Push.supported() || Push.isOn() || Notification.permission === 'denied') return null;
   const hide = () => { try { localStorage.setItem('zweiplan-glocke', '1'); } catch { /* egal */ } };
   return h('div', { class: 'idea' },
-    h('span', { class: 'grow' }, '🔔 Mitteilungen bekommen?'),
-    h('button', { type: 'button', class: 'link', id: 'bellBtn', onclick: async () => { const r = await Push.enable(store, true); hide(); toast(PUSH_TEXT[r]); update(); planSoon(); } }, 'Einschalten'),
-    h('button', { type: 'button', class: 'link muted', 'aria-label': 'Nicht jetzt', onclick: () => { hide(); update(); } }, '✕'));
+    h('span', { class: 'emo' }, '🔔'), h('span', { class: 'grow' }, 'Mitteilungen bekommen?'),
+    h('button', { type: 'button', class: 'pill small', id: 'bellBtn', onclick: async () => { const r = await Push.enable(store, true); hide(); toast(PUSH_TEXT[r]); update(); planSoon(); } }, 'Einschalten'),
+    h('button', { type: 'button', class: 'icon-btn small', 'aria-label': 'Nicht jetzt', onclick: () => { hide(); update(); } }, icon('x')));
 }
 const PUSH_TEXT = { ok: 'Mitteilungen sind an 🔔', denied: 'Mitteilungen sind für diese App gesperrt (Einstellungen des Handys)', unsupported: 'Auf dem iPhone: erst zum Home-Bildschirm hinzufügen', offline: 'Gerade keine Verbindung', error: 'Das hat nicht geklappt' };
 
 function openZettel() {
   const id = `zettel-${store.me}`, ot = person(M.other(store.me)), old = store.get(id);
-  const text = h('textarea', { rows: 3, maxLength: 140, placeholder: 'z. B. Denk an dich ❤️ · Bringst du Brötchen mit?', value: (old && old.text) || '' });
+  const text = h('textarea', { rows: 3, maxLength: 140, placeholder: 'z. B. Bringst du Brötchen mit?', value: (old && old.text) || '' });
   const save = v => { store.put({ id, t: 'zettel', text: v.trim() }); closeSheet(); if (v.trim()) toast('Zettel liegt bereit'); };
   openSheet(`Zettel für ${ot.name}`,
-    h('p', { class: 'hint' }, `${ot.name} sieht ihn oben auf der Heute-Karte.`), text,
+    h('p', { class: 'hint' }, `${ot.name} sieht ihn auf der Heute-Seite.`), text,
     h('div', { class: 'actions' }, old && old.text ? h('button', { type: 'button', class: 'btn danger', onclick: () => save('') }, 'Wegnehmen') : null,
       h('button', { type: 'button', class: 'btn primary', id: 'saveBtn', onclick: () => save(text.value) }, 'Hinlegen')));
-  setTimeout(() => text.focus(), 60);
+  focusSoon(text);
 }
 
 function openEvent(id, preset) {
@@ -450,12 +476,14 @@ function openEvent(id, preset) {
       if (!old) {       // Schnelleingabe: Datum, Uhrzeit und Dauer aus dem Text übernehmen
         quick = S.parseQuick(f.title, today());
         if (quick.date && !touched.date) { f.date = quick.date; date.value = f.date; endDate.min = f.date; if (f.end && f.end <= f.date) { f.end = ''; endDate.value = ''; } spanInfo(); }
-        if (quick.start !== undefined && !touched.time) { f.start = quick.start; if (f.allDay) { f.allDay = false; allDayBox.checked = false; times.hidden = false; spanBox.hidden = true; } }
+        if (quick.start !== undefined && !touched.time) { f.start = quick.start; if (f.allDay) { f.allDay = false; allDayBox.checked = false; times.hidden = false; } }
         if (quick.dur && !touched.time) f.dur = quick.dur;
         if (quick.rep && !touched.rep) { f.rep = quick.rep; rep.value = f.rep; birthBox.hidden = f.rep !== 'y'; }
         sync();
         const d = S.describeQuick(quick, today(), x => fmtDay(x, { weekday: 'short', day: 'numeric', month: 'numeric' }), M.fmtTime);
-        magic.hidden = !d; magic.textContent = d ? `✨ Erkannt: ${d}` : '';
+        magic.hidden = !d; magic.textContent = d ? `Erkannt: ${d}` : '';
+        if (quick.rep) openMore();
+        likeLast();
       }
       if (!iconFixed) { f.icon = M.guessIcon(old ? f.title : quick.title); iconBtn.textContent = f.icon; }
     },
@@ -463,6 +491,15 @@ function openEvent(id, preset) {
   const grid = h('div', { class: 'emo-grid', hidden: true }, M.ICONS.map(i =>
     h('button', { type: 'button', onclick: () => { f.icon = i; iconFixed = true; iconBtn.textContent = i; grid.hidden = true; } }, i)));
 
+  // Gab es das schon einmal? Ein Tipp übernimmt Uhrzeit, Dauer und Person vom letzten Mal.
+  const like = h('button', { type: 'button', class: 'pill like', id: 'likeBtn', hidden: true });
+  function likeLast() {
+    const b = touched.time || quick.start !== undefined ? null : S.likeBefore(store.all('event'), quick.title);
+    like.hidden = !b;
+    if (!b) return;
+    like.textContent = `Wie letztes Mal: ${M.fmtTime(b.start || 0)}, ${M.fmtDur(b.dur || 60)}${b.who ? `, ${whoName(b.who)}` : ''}`;
+    like.onclick = () => { touched.time = true; f.start = b.start || 0; f.dur = b.dur || 60; f.who = b.who || f.who; f.icon = b.icon || f.icon; iconFixed = true; iconBtn.textContent = f.icon; whoSeg.set(f.who); if (f.allDay) { f.allDay = false; allDayBox.checked = false; times.hidden = false; } sync(); like.hidden = true; };
+  }
   if (!Number.isInteger(f.rem)) f.rem = old ? 30 : remDefault();
   const rem = h('select', { 'aria-label': 'Erinnern', onchange: () => { f.rem = Number(rem.value); } }, S.REMINDERS.map(([v, l]) => h('option', { value: String(v), selected: v === f.rem }, l)));
   const date = h('input', { type: 'date', value: f.date, 'aria-label': 'Datum', onchange: () => { touched.date = true; if (date.value) f.date = date.value; else date.value = f.date; endDate.min = f.date; if (f.end && f.end <= f.date) { f.end = ''; endDate.value = ''; } spanInfo(); checkClash(); } });
@@ -493,7 +530,7 @@ function openEvent(id, preset) {
     durs.set(f.dur);
   }
   const times = h('div', { class: 'times', hidden: f.allDay },
-    h('div', { class: 'two' }, field('Beginn', start), field('Ende', end)), durs, durLabel, clash, field('Erinnern', rem));
+    h('div', { class: 'two' }, field('Beginn', start), field('Ende', end)), durs, durLabel, clash);
   sync();
   // Mehrere Tage: „Bis“ wählen – der Termin gilt dann an jedem Tag (mit Uhrzeit: jeden Tag zur selben Zeit)
   const endDate = h('input', { type: 'date', value: f.days > 1 ? M.addDays(f.date, f.days - 1) : '', min: f.date, 'aria-label': 'Bis',
@@ -503,12 +540,11 @@ function openEvent(id, preset) {
   // Die Zeile steht immer da (auch bei einem Tag), damit beim Auswählen nichts springt und kein Tipp danebengeht
   const spanNote = h('span', { class: 'dur-label', id: 'spanNote' });
   function spanInfo() { const n = f.end ? M.dayDiff(f.date, f.end) + 1 : 1; spanNote.textContent = n < 2 ? 'Ein Tag' : n > 60 ? 'Höchstens 60 Tage – bitte „Wiederholen“ nutzen.' : `${n} Tage${f.allDay ? '' : ', jeden Tag zur selben Uhrzeit'}`; }
-  const spanBox = h('div', {});                                    // (früher eigenes Feld; „Bis“ steht jetzt neben dem Datum)
   const birth = h('input', { type: 'text', inputMode: 'numeric', maxLength: 4, placeholder: 'z. B. 1956', value: f.birth ? String(f.birth) : '', 'aria-label': 'Geburtsjahr' });
   const birthBox = h('div', { hidden: f.rep !== 'y' }, field('Geburtstag? Geburtsjahr (dann steht das Alter dabei)', birth));
   const allDayBox = h('input', { type: 'checkbox', checked: !!f.allDay, onchange: () => { f.allDay = allDayBox.checked; times.hidden = f.allDay; spanInfo(); checkClash(); } });
   const allDay = h('label', { class: 'switch' }, allDayBox, h('span', {}, 'Ganztägig'));
-  const pin = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: !!f.pin, onchange: e => { f.pin = e.target.checked; } }), h('span', {}, 'Countdown auf der Heute-Karte'));
+  const pin = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: !!f.pin, onchange: e => { f.pin = e.target.checked; } }), h('span', {}, 'Countdown auf der Heute-Seite'));
   const rep = h('select', { 'aria-label': 'Wiederholen', onchange: () => { touched.rep = true; f.rep = rep.value; birthBox.hidden = f.rep !== 'y'; } }, M.REPEATS.map(([v, l]) => h('option', { value: v, selected: v === (f.rep || '') }, l)));
   const note = h('textarea', { rows: 2, placeholder: 'Notiz (optional)', maxLength: 600, value: f.note || '', oninput: () => { f.note = note.value; } });
 
@@ -520,23 +556,30 @@ function openEvent(id, preset) {
     const it = store.put(Object.assign(fields));
     ui.day = f.date; ui.follow = f.date === today();
     closeSheet(); update();
-    play($(`.ev[data-id="${it.id}"], .chip-ev[data-id="${it.id}"]`), 'in-pop');
+    if (ui.tab === 'cal') play($(`.ev[data-id="${it.id}"], .chip-ev[data-id="${it.id}"]`), 'in-pop');
+    else if (!old) toastAction(`${t}: ${fmtDay(f.date, { weekday: 'short', day: 'numeric', month: 'numeric' })}${f.allDay ? '' : `, ${M.fmtTime(f.start)}`}`, 'Zeigen', () => showDay(f.date));
+    if (!old) cheer(f.who === 'both' && person(M.other(store.me)).named ? 'love' : 'happy');
   };
   // Verschieben mit einem Tipp (speichert sofort; bei mehreren Tagen wandert das Ende mit)
   const shift = d => { const delta = M.dayDiff(f.date, d); if (f.end) f.end = M.addDays(f.end, delta); f.date = d; save(); toast(`Verschoben auf ${fmtDay(d, { weekday: 'short', day: 'numeric', month: 'numeric' })}`); };
   const shiftRow = old ? field('Verschieben', h('div', { class: 'chips', id: 'shiftRow' }, [['Auf morgen', M.addDays(today(), 1)], ['+1 Tag', M.addDays(f.date, 1)], ['+1 Woche', M.addDays(f.date, 7)]]
     .filter(([, d], i, a) => d !== f.date && a.findIndex(x => x[1] === d) === i).map(([l, d]) => h('button', { type: 'button', onclick: () => shift(d) }, l)))) : null;
+  // Selten Gebrauchtes liegt hinter „Weitere Angaben“; ist etwas davon gesetzt, steht es gleich offen da
+  const moreBox = h('div', { class: 'more-box', hidden: true }, field('Bis (bei mehreren Tagen)', endDate, spanNote), field('Wiederholen', rep), birthBox, field('Erinnern', rem), pin, note);
+  const moreBtn = h('button', { type: 'button', class: 'more-btn', id: 'moreBtn', 'aria-expanded': 'false', onclick: () => (moreBox.hidden ? openMore() : closeMore()) }, h('span', { class: 'grow' }, 'Weitere Angaben', h('small', {}, 'Mehrere Tage, Wiederholen, Erinnern, Notiz')), icon('down'));
+  function openMore() { moreBox.hidden = false; moreBtn.setAttribute('aria-expanded', 'true'); }
+  function closeMore() { moreBox.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); }
+  if (f.rep || f.end || f.pin || f.note) openMore();
+  const whoSeg = seg(whoOptions(), f.who, v => { f.who = v; checkClash(); });
   openSheet(old ? 'Termin bearbeiten' : 'Neuer Termin',
-    h('div', { class: 'title-row' }, iconBtn, title), magic, grid,
-    field('Für wen?', seg(whoOptions(), f.who, v => { f.who = v; checkClash(); })),
-    h('div', { class: 'two' }, field('Datum', date), field('Bis (bei mehreren Tagen)', endDate)), spanNote, shiftRow,
-    field('Wiederholen', rep),
-    allDay, times, birthBox, pin, note,
+    h('div', { class: 'title-row' }, iconBtn, title), magic, like, grid,
+    field('Für wen?', whoSeg),
+    h('div', { class: 'two bottom' }, field('Datum', date), allDay), times, shiftRow, moreBtn, moreBox,
     h('div', { class: 'actions' },
       old ? confirmBtn('Löschen', old.rep ? 'Ganze Serie löschen?' : 'Wirklich löschen?', () => { closeSheet(); removeUndo([old], old.rep ? 'Serie gelöscht' : 'Termin gelöscht'); }) : null,
       h('button', { type: 'button', class: 'btn primary', id: 'saveBtn', onclick: save }, old ? 'Speichern' : 'Eintragen')));
   spanInfo();
-  if (!old) setTimeout(() => title.focus(), 60);
+  if (!old) focusSoon(title);
 }
 
 // ---- gemeinsame Zeilen für Einkauf und To-dos -------------------------------------------------
@@ -562,6 +605,25 @@ function row(it, { meta, onOpen, title = it.title, lead }) {
   return h('div', { class: `row${it.done ? ' done' : ''}${fresh ? ' new' : ''}`, 'data-id': it.id },
     h('button', { type: 'button', class: `check${it.done ? ' on' : ''}`, 'aria-label': it.done ? `${it.title} wieder öffnen` : `${it.title} abhaken`, 'aria-pressed': String(!!it.done), onclick: () => toggleDone(it) }, it.done ? icon('check') : null),
     h('button', { type: 'button', class: 'row-main', onclick: onOpen }, h('span', { class: 'row-title' }, lead ? h('b', { class: 'qty' }, lead) : null, title), meta && meta.length ? h('span', { class: 'row-meta' }, meta) : null));
+}
+// Eine Aufgabe als Zeile (To-do-Liste und Heute-Seite): nach rechts wischen verschiebt, nach links löscht
+function todoRow(x) {
+  const meta = [], t = today();
+  // Dass sie heute fällig ist, steht schon über der Gruppe
+  if (x.due && !x.done && x.due !== t) { const d = M.dueLabel(x.due, t); meta.push(h('span', { class: `due${d.late ? ' late' : ''}` }, d.text)); }
+  if (x.subs && x.subs.length) meta.push(h('span', { class: 'note-mark' }, `☑ ${x.subs.filter(u => u.d).length}/${x.subs.length}`));
+  if (x.rep) meta.push(h('span', { class: 'note-mark' }, (S.TODO_REPEATS.find(r => r[0] === x.rep) || ['', ''])[1] + (x.rot ? ', im Wechsel' : '')));
+  if (x.who) meta.push(whoTag(x.who));
+  if (x.note) meta.push(h('span', { class: 'note-mark' }, 'Notiz'));
+  const move = (due, label) => { store.put({ id: x.id, due }); toastAction(`„${x.title}“ ${label}`, 'Rückgängig', () => store.put({ id: x.id, due: x.due || '' })); };
+  return swipeRow(row(x, { meta, onOpen: () => openTodo(x.id) }), x.done ? [] : [['Morgen', () => move(M.addDays(t, 1), 'auf morgen'), 'shift'], ['+1 Woche', () => move(M.addDays(x.due && x.due > t ? x.due : t, 7), 'um eine Woche'), 'shift']], [['Löschen', () => removeUndo([x], 'Aufgabe gelöscht'), 'del']]);
+}
+// Aufgabe aus einem Satz: „Müll morgen“, „Blumen gießen jede Woche“
+function addTodo(text, who) {
+  const q = S.parseQuick(text, today());                       // ein Datum im Text wird zur Fälligkeit
+  const again = ['d', 'w', 'w2', 'm'].includes(q.rep) ? q.rep : '', due = q.date || (again ? today() : '');
+  const it = store.put({ t: 'todo', title: q.title, done: false, who: who || '', due, rep: again, note: '', by: store.me });
+  if (due || ui.tab !== 'todo') toastAction(due ? `„${q.title}“ fällig: ${M.dueLabel(due, today()).text}${again ? `, ${(S.TODO_REPEATS.find(r => r[0] === again) || ['', ''])[1].toLowerCase()}` : ''}` : `„${q.title}“ steht bei den To-dos`, 'Rückgängig', () => store.remove(it.id));
 }
 function quickAdd(placeholder, onAdd, onType) {
   const input = h('input', { type: 'text', placeholder, maxLength: 160, enterKeyHint: 'done', autocomplete: 'off', autocapitalize: 'sentences', 'aria-label': placeholder, oninput: () => onType && onType(input.value) });
@@ -628,6 +690,8 @@ function openAisles() {
   openSheet('Regale sortieren', h('p', { class: 'hint' }, 'Bringt die Regale in die Reihenfolge, in der ihr durch euren Laden lauft. Die Einkaufsliste sortiert sich danach – auf beiden Handys.'), list,
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn soft', onclick: () => { store.remove('cfg-aisles'); order = S.AISLE_LIST.map(a => a.key); draw(); } }, 'Zurücksetzen'), h('button', { type: 'button', class: 'btn primary', onclick: () => closeSheet() }, 'Fertig')));
 }
+// Die offene Liste als eine Karte, nach Regalen gegliedert
+const aisles = (open, mk) => h('div', { class: 'card aisles' }, S.groupShop(open, aisleOrder()).map(g => [h('div', { class: 'sec aisle' }, h('span', {}, `${g.emoji} ${g.label}`)), g.items.map(mk)]));
 const onList = title => store.all('shop').some(i => !i.done && i.title.toLowerCase() === title.toLowerCase());
 
 views.shop = {
@@ -672,12 +736,11 @@ views.shop = {
     const all = store.all('shop');
     const open = all.filter(i => !i.done);
     const done = all.filter(i => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 40);
-    const mk = i => { const q = S.splitQty(i.title); return row(i, { title: q.name, lead: q.qty, meta: i.by && i.by !== store.me && !i.done ? [whoTag(i.by)] : null, onOpen: () => openShop(i.id) }); };
+    const mk = i => { const q = S.splitQty(i.title); return swipeRow(row(i, { title: q.name, lead: q.qty, meta: i.by && i.by !== store.me && !i.done ? [whoTag(i.by)] : null, onOpen: () => openShop(i.id) }), [], [['Löschen', () => removeUndo([i], 'Eintrag gelöscht'), 'del']]); };
     const kids = [];
     views.shop.suggest();
     if (open.length) {
-      kids.push(h('button', { type: 'button', class: 'btn soft wide store-btn', id: 'storeBtn', onclick: () => storeMode(true) }, '🛍️ Im Laden? Einkaufsmodus'));
-      for (const g of S.groupShop(open, aisleOrder())) kids.push(h('div', { class: 'sec aisle' }, h('span', {}, `${g.emoji} ${g.label}`)), h('div', { class: 'card' }, g.items.map(mk)));
+      kids.push(h('div', { class: 'list-head' }, h('b', { class: 'grow' }, `${open.length} ${open.length === 1 ? 'Sache fehlt' : 'Sachen fehlen'}`), h('button', { type: 'button', class: 'pill', id: 'storeBtn', onclick: () => storeMode(true) }, 'Einkaufsmodus')), aisles(open, mk));
       kids.push(h('button', { type: 'button', class: 'link help', id: 'aisleSort', onclick: openAisles }, 'Regale nach eurem Laden sortieren'));
     } else kids.push(h('div', { class: 'empty' }, h('div', { class: 'empty-emo' }, '🛒'), h('p', {}, done.length ? 'Alles eingekauft!' : 'Die Liste ist leer. Schreib oben auf, was fehlt.')));
     if (done.length) kids.push(...section(`Erledigt (${done.length})`,
@@ -689,10 +752,10 @@ views.shop = {
     const all = store.all('shop'), open = all.filter(i => !i.done);
     const total = open.length + all.filter(i => i.done && Date.now() - (i.doneAt || 0) < 3 * 3600000).length, got = total - open.length;
     const mk = i => { const q = S.splitQty(i.title); return row(i, { title: q.name, lead: q.qty, onOpen: () => toggleDone(i) }); };
-    const kids = [h('div', { class: 'store-head' }, h('div', {}, h('b', {}, open.length ? `Noch ${open.length}` : 'Alles im Wagen 🎉'), h('span', { class: 'hint' }, total ? ` · ${got} von ${total} erledigt` : '')),
+    const kids = [h('div', { class: 'store-head' }, h('div', {}, h('b', {}, open.length ? `Noch ${open.length}` : 'Alles im Wagen 🎉'), h('span', { class: 'hint' }, total ? ` ${got} von ${total} erledigt` : '')),
       h('button', { type: 'button', class: 'pill', id: 'storeEnd', onclick: () => storeMode(false) }, 'Fertig')),
       h('div', { class: 'progress' }, h('i', { style: `width:${total ? Math.round(100 * got / total) : 100}%` }))];
-    for (const g of S.groupShop(open, aisleOrder())) kids.push(h('div', { class: 'sec aisle' }, h('span', {}, `${g.emoji} ${g.label}`)), h('div', { class: 'card' }, g.items.map(mk)));
+    if (open.length) kids.push(aisles(open, mk));
     $('#shopList').replaceChildren(...kids);
     knownDone();
   },
@@ -711,7 +774,7 @@ views.shop = {
     $('#planPane').replaceChildren(
       h('div', { class: 'plan-head' },
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Vorherige Woche', onclick: () => { ui.planDay = M.addDays(week[0], -7); views.shop.update(); } }, icon('left')),
-        h('b', { id: 'planWeek' }, `KW ${X.isoWeek(week[0])} · ${Number(week[0].slice(8))}.${Number(week[0].slice(5, 7))}. – ${Number(week[6].slice(8))}.${Number(week[6].slice(5, 7))}.`),
+        h('b', { id: 'planWeek' }, `KW ${X.isoWeek(week[0])}, ${Number(week[0].slice(8))}.${Number(week[0].slice(5, 7))}. – ${Number(week[6].slice(8))}.${Number(week[6].slice(5, 7))}.`),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Nächste Woche', onclick: () => { ui.planDay = M.addDays(week[0], 7); views.shop.update(); } }, icon('right'))),
       h('div', { class: 'card' }, week.map(d => { const m = meals.get(d), has = m && m.title, known = has && RC.ingredientsFor(m.title, store.all('recipe'));
         return h('button', { type: 'button', class: `row plan-row${d === t ? ' today' : ''}${d < t ? ' past' : ''}`, 'data-day': d, onclick: () => openMeal(d) },
@@ -733,7 +796,7 @@ views.shop = {
     const lines = r => String(r.items || '').split('\n').map(x => x.trim()).filter(Boolean);
     $('#recipeList').replaceChildren(...(list.length ? [h('div', { class: 'card' }, list.map(r => h('div', { class: 'row', 'data-id': r.id },
       r.img ? h('img', { class: 'recipe-thumb', src: r.img, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: e => e.target.remove() }) : null,
-      h('button', { type: 'button', class: 'row-main pad-l', onclick: () => openRecipe(r.id) }, h('span', { class: 'row-title' }, r.img ? r.title : `📖 ${r.title}`), h('span', { class: 'row-meta' }, h('span', { class: 'note-mark' }, `${lines(r).length} Zutaten${r.serves ? ` · für ${r.serves}` : ''}`))),
+      h('button', { type: 'button', class: 'row-main pad-l', onclick: () => openRecipe(r.id) }, h('span', { class: 'row-title' }, r.img ? r.title : `📖 ${r.title}`), h('span', { class: 'row-meta' }, h('span', { class: 'note-mark' }, `${lines(r).length} Zutaten${r.serves ? `, für ${r.serves}` : ''}`))),
       h('button', { type: 'button', class: 'pill small', onclick: () => askCook(r) }, '＋ auf die Liste')))),
       h('button', { type: 'button', class: 'btn soft wide', id: 'recipesExport', onclick: () => giveFile('home-rezepte.txt', RC.recipesText(list), 'text/plain') }, '📤 Alle Rezepte als Text ausgeben')]
       : [h('div', { class: 'empty' }, h('div', { class: 'empty-emo' }, '🍝'), h('p', {}, 'Tippe einen Namen wie „Lasagne“ – die Zutaten kommen von selbst. Oder füge den Link einer Rezeptseite ein. Ein Tipp setzt dann alles auf die Einkaufsliste.'))]));
@@ -806,13 +869,13 @@ function openRecipe(id) {
       h('button', { type: 'button', class: 'btn soft', id: 'recipePlan', onclick: () => { const r = save(); if (r) { setTab('cal'); openEvent(null, { title: r.title, icon: '🍽️', start: 18 * 60 + 30, dur: 60, who: 'both' }); } } }, '🍽️ Einplanen')),
     it ? h('button', { type: 'button', class: 'btn soft', id: 'recipeShare', onclick: async () => { const text = RC.recipeText({ title: title.value.trim(), items: items.value, serves: f.serves, link: link.value.trim() }); try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Rezept kopiert'); } } catch { /* abgebrochen */ } } }, '📤 Rezept teilen') : null,
     h('div', { class: 'actions' }, it ? confirmBtn('Löschen', 'Wirklich löschen?', () => { closeSheet(); removeUndo([it], 'Rezept gelöscht'); }) : null, h('button', { type: 'button', class: 'btn primary', id: 'saveBtn', onclick: save }, 'Speichern')));
-  if (!it) setTimeout(() => title.focus(), 60);
+  if (!it) focusSoon(title);
 }
 
 // Alle Zutaten der geplanten Gerichte dieser Woche (ab heute) auf die Einkaufsliste
-function shopWeek(week) {
-  const t = today(), people = prefs.people > 0 ? prefs.people : 2, own = store.all('recipe');
-  const meals = store.all('meal').filter(m => week.includes(m.day) && m.day >= t && m.title);
+function shopWeek(week) { return shopMeals(store.all('meal').filter(m => week.includes(m.day) && m.day >= today() && m.title)); }
+function shopMeals(meals) {
+  const people = prefs.people > 0 ? prefs.people : 2, own = store.all('recipe');
   // sh = für dieses Gericht stehen die Zutaten schon drauf (sonst würde ein zweiter Tipp alle Mengen verdoppeln)
   const all = [], put = []; let dishes = 0, known = 0;
   for (const m of meals) { const ing = RC.ingredientsFor(m.title, own); if (!ing) continue; known++; if (m.sh === m.title) continue; dishes++; put.push(m); all.push(...RC.scaleItems(ing.items, ing.serves || 0, ing.serves ? people : 0)); }
@@ -843,7 +906,7 @@ function openMeal(day) {
     h('div', { class: 'actions' }, old && old.title ? h('button', { type: 'button', class: 'btn danger', onclick: () => { closeSheet(); removeUndo([old], 'Gericht entfernt'); } }, 'Entfernen') : null,
       h('button', { type: 'button', class: 'btn primary', id: 'saveBtn', onclick: () => { if (!input.value.trim()) return input.focus(); set(input.value); } }, 'Speichern')));
   draw();
-  if (!old) setTimeout(() => input.focus(), 60);
+  if (!old) focusSoon(input);
 }
 // Mehrere Rezept-Links auf einmal: einfügen, die App holt eins nach dem anderen
 function openLinkImport() {
@@ -871,7 +934,7 @@ function openLinkImport() {
     if (ok && !bad.length) closeSheet();
   } }, 'Importieren');
   openSheet('Rezept-Links importieren', h('p', { class: 'hint' }, 'Rezepte auf einer Rezeptseite aussuchen, die Links kopieren und hier einfügen – alle auf einmal.'), box, info, h('div', { class: 'actions' }, go));
-  setTimeout(() => box.focus(), 60);
+  focusSoon(box);
 }
 
 // Kalender-Abo: Der iPhone-Kalender holt sich die Termine selbst über eine geheime Lese-Adresse
@@ -906,15 +969,9 @@ function openShop(id) {
 views.todo = {
   mount(v) {
     v.append(
-      quickAdd('Neue Aufgabe, z. B. Müll morgen', text => {
-        const q = S.parseQuick(text, today());      // ein Datum im Text wird zur Fälligkeit
-        const again = ['d', 'w', 'w2', 'm'].includes(q.rep) ? q.rep : '';            // „Müll jede Woche“ wird gleich wiederkehrend
-        const due = q.date || (again ? today() : '');
-        store.put({ t: 'todo', title: q.title, done: false, who: ui.filter || '', due, rep: again, note: '', by: store.me });
-        if (due) toast(`Fällig: ${M.dueLabel(due, today()).text}${again ? ` · ${(S.TODO_REPEATS.find(r => r[0] === again) || ['', ''])[1].toLowerCase()}` : ''}`);
-      }),
+      quickAdd('Neue Aufgabe, z. B. Müll morgen', text => addTodo(text, ui.filter)),
       h('div', { id: 'todoFilter' }), h('div', { id: 'todoList' }),
-      h('button', { type: 'button', class: 'btn soft wide', id: 'reviewBtn', onclick: openReview }, '📊 Wochenrückblick'));
+      h('button', { type: 'button', class: 'btn soft wide', id: 'reviewBtn', onclick: openReview }, 'Wochenrückblick'));
   },
   update() {
     const me = store.me, ot = M.other(me);
@@ -923,19 +980,10 @@ views.todo = {
       $('#todoFilter').replaceChildren(seg([['', 'Alle'], [me, 'Meine'], [ot, person(ot).name]], ui.filter, v => { ui.filter = v; views.todo.update(); }));
     }
     const groups = M.groupTodos(store.all('todo'), today(), ui.filter);
-    const mk = x => {
-      const meta = [];
-      if (x.due && !x.done) { const d = M.dueLabel(x.due, today()); meta.push(h('span', { class: `due${d.late ? ' late' : ''}` }, d.text)); }
-      if (x.subs && x.subs.length) meta.push(h('span', { class: 'note-mark' }, `☑ ${x.subs.filter(u => u.d).length}/${x.subs.length}`));
-      if (x.rep) meta.push(h('span', { class: 'note-mark' }, (S.TODO_REPEATS.find(r => r[0] === x.rep) || ['', ''])[1] + (x.rot ? ' · im Wechsel' : '')));
-      if (x.who) meta.push(whoTag(x.who));
-      if (x.note) meta.push(h('span', { class: 'note-mark' }, 'Notiz'));
-      return row(x, { meta, onOpen: () => openTodo(x.id) });
-    };
-    const lateTools = items => h('span', { class: 'sec-tools' }, 'Alle auf ', ['heute', 'morgen'].flatMap((l, i) => [i ? ' · ' : null,
+    const lateTools = items => h('span', { class: 'sec-tools' }, 'Alle auf ', ['heute', 'morgen'].flatMap((l, i) => [i ? ' oder ' : null,
       h('button', { type: 'button', class: 'link', id: `late${i}`, onclick: () => { const d = M.addDays(today(), i), was = items.map(x => [x.id, x.due]); for (const x of items) store.put({ id: x.id, due: d }); toastAction(`${items.length} ${items.length === 1 ? 'Aufgabe' : 'Aufgaben'} auf ${l} verschoben`, 'Rückgängig', () => { for (const [id, due] of was) store.put({ id, due }); }); } }, l)]));
     const kids = groups.flatMap(g => section(g.title, g.key === 'late' ? lateTools(g.items) : g.key === 'done'
-      ? h('button', { type: 'button', class: 'link', id: 'todoClear', onclick: () => removeUndo(store.all('todo').filter(x => x.done), 'Erledigte entfernt') }, 'Aufräumen') : null, g.items.map(mk)).map(el => (el.classList.add(`g-${g.key}`), el)));
+      ? h('button', { type: 'button', class: 'link', id: 'todoClear', onclick: () => removeUndo(store.all('todo').filter(x => x.done), 'Erledigte entfernt') }, 'Aufräumen') : null, g.items.map(x => todoRow(x))).map(el => (el.classList.add(`g-${g.key}`), el)));
     if (!groups.some(g => g.key !== 'done')) kids.unshift(h('div', { class: 'empty' }, h('div', { class: 'empty-emo' }, '✅'), h('p', {}, ui.filter ? 'Hier ist nichts offen.' : 'Nichts offen. Schreib oben eine Aufgabe auf.')));
     $('#todoList').replaceChildren(...kids);
     knownDone();
@@ -946,7 +994,7 @@ function openReview() {
   const r = X.weekReview(store.everything(), Date.now());
   const card = p => { const who = person(p), list = r.by[p]; const count = new Map(); for (const t of list) count.set(t, (count.get(t) || 0) + 1);
     return h('div', { class: 'set-body review', style: `--c:${who.color}` }, h('div', { class: 'review-head' }, h('b', {}, who.name), h('span', { class: 'review-n' }, String(list.length))),
-      list.length ? h('p', { class: 'hint' }, [...count].map(([t, n]) => (n > 1 ? `${t} ×${n}` : t)).join(' · ')) : h('p', { class: 'hint' }, 'Diese Woche noch nichts abgehakt.')); };
+      list.length ? h('p', { class: 'hint' }, [...count].map(([t, n]) => (n > 1 ? `${t} ×${n}` : t)).join(', ')) : h('p', { class: 'hint' }, 'Diese Woche noch nichts abgehakt.')); };
   openSheet('Wochenrückblick',
     h('p', { class: 'hint' }, r.total ? `In den letzten 7 Tagen habt ihr ${r.total} ${r.total === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt, ${r.bought} ${r.bought === 1 ? 'Sache' : 'Sachen'} eingekauft und ${r.events} ${r.events === 1 ? 'Termin' : 'Termine'} gehabt. 🎉` : 'In den letzten 7 Tagen ist noch nichts abgehakt worden.'),
     card(store.me), card(M.other(store.me)),
@@ -1028,12 +1076,12 @@ function openSettings() {
     S.REMINDERS.map(([v, l]) => h('option', { value: String(v), selected: v === remDefault() }, l)));
 
   const last = store.lastOk ? new Date(store.lastOk).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
-  const state = h('p', { class: 'hint', id: 'syncInfo' }, store.status === 'denied' ? 'Der Dienst kennt diesen Planer nicht (mehr).' : `Zuletzt abgeglichen: ${last}${store.pending ? ` · ${store.pending} Änderung(en) warten` : ''}`);
+  const state = h('p', { class: 'hint', id: 'syncInfo' }, store.status === 'denied' ? 'Der Dienst kennt diesen Planer nicht (mehr).' : `Zuletzt abgeglichen: ${last}${store.pending ? `. ${store.pending} ${store.pending === 1 ? 'Änderung wartet' : 'Änderungen warten'} noch.` : ''}`);
   openSheet('Einstellungen',
     group('Du', name, colors),
     group('Aussehen', theme, looks,
-      field('Beim Öffnen zeigen', seg([['cal', 'Kalender'], ['shop', 'Einkauf'], ['todo', 'To-dos']], prefs.start, v => { prefs.start = v; applyPrefs(true); })),
-      field('Begleiter oben in der Leiste', seg([['cute', '🌱 Süß'], ['plain', '🙂 Schlicht'], ['off', 'Aus']], prefs.buddy, v => { prefs.buddy = v; applyPrefs(true); cheer('wink'); }))),
+      field('Beim Öffnen zeigen', seg([['home', 'Heute'], ['cal', 'Kalender'], ['shop', 'Einkauf'], ['todo', 'To-dos']], prefs.start, v => { prefs.start = v; applyPrefs(true); })),
+      field('Ihr zwei oben in der Leiste', seg([['cute', 'Lebendig'], ['plain', 'Ruhig'], ['off', 'Aus']], prefs.buddy, v => { prefs.buddy = v; applyPrefs(true); cheer('wink'); }))),
     group('Mitteilungen',
       h('label', { class: 'switch' }, pushBox, h('span', {}, 'Mitteilungen auf diesem Gerät')),
       can ? h('p', { class: 'hint' }, `Du bekommst Bescheid, wenn ${ot.named ? ot.name : 'der andere'} etwas einträgt, vor Terminen und morgens mit dem Tagesüberblick.`)
@@ -1060,7 +1108,7 @@ function openSettings() {
       h('p', { class: 'hint' }, 'Einspielen ergänzt und überschreibt gleiche Einträge; gelöscht wird dabei nichts.')),
     group('Dieses Gerät',
       h('p', { class: 'hint' }, 'Aufs iPhone: in Safari auf „Teilen“ und „Zum Home-Bildschirm“. Die App vom Home-Bildschirm hat einen eigenen Speicher – dort den Paar-Code noch einmal eingeben.'),
-      h('button', { type: 'button', class: 'btn soft', id: 'newsBtn', onclick: () => openNews(false) }, `Was ist neu? · Version ${NEWS[0][0]}`),
+      h('button', { type: 'button', class: 'btn soft', id: 'newsBtn', onclick: () => openNews(false) }, `Was ist neu? (Version ${NEWS[0][0]})`),
       h('button', { type: 'button', class: 'btn soft', id: 'introAgain', onclick: () => { closeSheet(true); openIntro(false); } }, 'Einführung noch einmal ansehen'),
       confirmBtn('Abmelden', 'Wirklich abmelden? Die Einträge bleiben beim Dienst.', async () => { closeSheet(true); await Push.disable(store); store.leave(); }, 'btn danger wide')));
 }
@@ -1072,7 +1120,7 @@ function openNews(onlyNew) {
   const seen = newsSeen();
   const list = onlyNew ? NEWS.filter(n => n[0] > seen) : NEWS;
   markNews();
-  openSheet('Was ist neu', list.map(([v, date, items]) => h('section', { class: 'set' }, h('h3', {}, `Version ${v} · ${date}`),
+  openSheet('Was ist neu', list.map(([v, date, items]) => h('section', { class: 'set' }, h('h3', {}, `Version ${v}, ${date}`),
     h('div', { class: 'set-body news' }, items.map(([emo, title, text]) => h('div', { class: 'news-item' }, h('span', { class: 'emo' }, emo), h('div', {}, h('b', {}, title), h('p', {}, text))))))),
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', id: 'newsOk', onclick: () => closeSheet() }, 'Alles klar')));
 }
@@ -1133,7 +1181,7 @@ function chooseMe(name) {
 
 function setupScreen() {
   closeSheet(true);
-  ui.tab = 'cal'; ui.day = today(); ui.follow = true; ui.month = false; ui.filter = '';
+  ui.tab = 'home'; ui.day = today(); ui.follow = true; ui.month = false; ui.filter = '';
   let busy = false;
   const name = h('input', { type: 'text', id: 'setupName', placeholder: 'Dein Name', maxLength: 24, autocomplete: 'given-name', 'aria-label': 'Dein Name' });
   const code = h('input', { type: 'text', id: 'setupCode', placeholder: 'XXXX-XXXX-XXXX-XXXX', maxLength: 24, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, 'aria-label': 'Paar-Code' });
@@ -1208,13 +1256,13 @@ function remoteToast(list) {
   const theirs = list.filter(c => c.it.m && c.it.m !== store.me && !c.it.x && c.it.t !== 'person');
   if (!theirs.length) return;
   const who = person(theirs[0].it.m).name;
-  if (theirs.length > 1) return toast(`${who} hat ${theirs.length} Einträge geändert`);
+  if (theirs.length > 1) { cheer('happy', 'b'); return toast(`${who} hat ${theirs.length} Einträge geändert`); }
   const { old, it } = theirs[0];
   const text = it.t === 'zettel' ? (it.text ? `💌 Neuer Zettel von ${who}` : null)
     : it.t === 'shop' ? (!old || (old.done && !it.done) ? `🛒 ${who}: „${it.title}“ fehlt` : it.done && !old.done ? `${who} hat „${it.title}“ eingekauft` : null)
     : it.t === 'event' ? (!old ? `🗓️ ${who}: neuer Termin „${it.title}“` : `${who} hat „${it.title}“ geändert`)
     : it.t === 'todo' ? (!old ? `✅ ${who}: neue Aufgabe „${it.title}“` : it.done && !old.done ? `${who} hat „${it.title}“ erledigt` : null) : null;
-  if (text) { toast(text); cheer(); }
+  if (text) { toast(text); cheer(it.t === 'zettel' || it.who === 'both' ? 'love' : 'happy', 'b'); }
 }
 
 // Erinnerungsplan (Termine, Tagesüberblick) beim Dienst ablegen – nur wenn er sich geändert hat
@@ -1233,11 +1281,13 @@ function planSoon() {
   }, 1500);
 }
 
+const home = createHome({ store, ui, person, whoVars, whoTag, whoName, whoOptions, openSheet, closeSheet, openEvent, openTodo, openMeal, openSettings, openZettel, setTab, showDay, showShop, shopMeals, storeMode, addShop, addTodo, todoRow, aisleOrder, remDefault, agenda, giftPrompt, bellPrompt, eveningPrompt });
+views.home = home.view;
 store.on((what, detail) => {
-  if (what === 'remote') remoteToast(detail);
+  if (what === 'remote') { home.remember(detail); remoteToast(detail); }
   if (what === 'data' || what === 'status') planSoon();
   if (what === 'local') { clearTimeout(pushTimer); pushTimer = setTimeout(() => store.sync(), 350); }
-  if (what === 'data') { if (!store.cfg) disconnect(); render(); if (store.cfg) connect(); }
+  if (what === 'data') { if (!store.cfg) { disconnect(); home.forget(); } render(); if (store.cfg) connect(); }
   if (what === 'status') { updateSync(); if (store.status === 'denied') disconnect(); }
 });
 document.addEventListener('visibilitychange', () => {
@@ -1250,7 +1300,7 @@ addEventListener('offline', () => { disconnect(); store.sync(); });
 setInterval(() => {
   if (document.hidden || !store.cfg) return;
   store.sync();
-  if (ui.tab === 'cal' && !sheet) { if (ui.follow && ui.day !== today()) ui.day = today(); update(); }
+  if ((ui.tab === 'home' || ui.tab === 'cal') && !sheet) { if (ui.follow && ui.day !== today()) ui.day = today(); update(); }
 }, 45000);
 
 // Alle 20 Sekunden „ich bin noch da“: hält die Verbindung wach, erkennt eine tote Verbindung – und der Dienst
@@ -1261,7 +1311,7 @@ setInterval(() => {
 }, 20000);
 
 // Neue App-Version: wird im Hintergrund geladen und übernommen, sobald gerade nichts offen ist
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const t = e.data && e.data.zweiplanTab; if (['cal', 'shop', 'todo'].includes(t) && $('#view')) { closeSheet(true); setTab(t); } });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const t = e.data && e.data.zweiplanTab; if (TAB_IDS.includes(t) && $('#view')) { closeSheet(true); setTab(t); } });
 if ('serviceWorker' in navigator && (!LOCAL || new URLSearchParams(location.search).has('sw'))) {
   const had = !!navigator.serviceWorker.controller;
   let fresh = false;
@@ -1275,4 +1325,4 @@ render();
 newsOnce();
 introOnce();
 if (store.cfg) { store.sync(); connect(); Push.refresh(store); planSoon(); }
-window.zweiplan = { store, ui, buddyDo };   // für die Klicktests
+window.zweiplan = { store, ui, duoDo };   // für die Klicktests

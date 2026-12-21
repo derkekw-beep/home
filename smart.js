@@ -1,9 +1,12 @@
 // Die „mitdenkenden“ Teile – alles reine Funktionen (in test/smart.test.js geprüft):
 //   - Schnelleingabe: „Zahnarzt morgen 15 Uhr“ -> Titel, Datum, Uhrzeit, Dauer
 //   - Einkauf: Menge erkennen, nach Regal sortieren, oft Gekauftes vorschlagen
-//   - Heute-Karte: Begrüßung, was als Nächstes kommt, Countdown, freier gemeinsamer Abend
+//   - Heute-Seite: Begrüßung, was als Nächstes kommt, Countdown, freier gemeinsamer Abend
 //   - wiederkehrende Aufgaben: nächster Termin
-import { addDays, addMonths, weekday, dayDiff, occursOn, eventsOn, fmtDur } from './model.js';
+//   - Heute-Seite: Tagesband für beide, gemeinsame freie Zeit, was kommt, was der andere geändert hat
+//   - das Plus für alles: Termin, Einkauf oder Aufgabe?
+//   - die zwei Figuren oben: was sie gerade sagen und was sie tragen
+import { addDays, addMonths, weekday, dayDiff, occursOn, eventsOn, fmtDur, guessIcon } from './model.js';
 
 // ---- Schnelleingabe ---------------------------------------------------------------------------
 const WDAYS = ['montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag'];
@@ -14,10 +17,10 @@ const okTime = (h, m) => h >= 0 && h < 24 && m >= 0 && m < 60;
 export function parseQuick(text, today) {
   let s = ` ${String(text || '').replace(/\s+/g, ' ').trim()} `;
   const out = {};
-  const cut = (rx, fn) => {
+  const cut = (rx, fn, keep = 0) => {                         // keep = so viele Zeichen am Anfang der Fundstelle bleiben stehen
     const m = rx.exec(s);
     if (!m || fn(m) === false) return false;
-    s = `${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`;
+    s = `${s.slice(0, m.index + keep)} ${s.slice(m.index + m[0].length)}`;
     return true;
   };
   const num = x => Number(x || 0);
@@ -64,7 +67,10 @@ export function parseQuick(text, today) {
         if (m[2] && n === 0) n = 7;
         if (m[1] && !out.rep) out.rep = 'w';                     // „jeden Freitag“
         out.date = addDays(today, n);
-      });
+      })
+      // „Zahnarzt Do 15 Uhr“: das Kürzel ohne Punkt zählt nur großgeschrieben, hinter einem anderen Wort und
+      // am Ende oder dort, wo eben die Uhrzeit stand (zwei Leerzeichen) – „So ein Kuchen“ bleibt ein Titel
+      || cut(/\S +(?:am )?(Mo|Di|Mi|Do|Fr|Sa|So)(?=  | *$)/, m => { out.date = addDays(today, (WSHORT.indexOf(m[1].toLowerCase()) - weekday(today) + 7) % 7); }, 1);
   }
   const title = s.replace(/\s+/g, ' ').trim().replace(/ (am|um|ab|von|bis|an)$/i, '').replace(/[,;:-]+$/, '').trim();
   out.title = title || String(text || '').trim();
@@ -78,7 +84,7 @@ export function describeQuick(q, today, fmtDate, fmtTime) {
   if (q.start !== undefined) parts.push(`${fmtTime(q.start)} Uhr`);
   if (q.dur) parts.push(fmtDur(q.dur));
   if (q.rep) parts.push({ d: 'täglich', w: 'jede Woche', w2: 'alle 2 Wochen', m: 'jeden Monat', y: 'jedes Jahr' }[q.rep]);
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 // ---- Einkauf ----------------------------------------------------------------------------------
@@ -162,7 +168,7 @@ export function nextDue(due, rep, today) {
   return d;
 }
 
-// ---- Heute-Karte ------------------------------------------------------------------------------
+// ---- Heute-Seite ------------------------------------------------------------------------------
 // Begrüßung nach Tageszeit
 export function greeting(hour) {
   return hour < 5 ? 'Gute Nacht' : hour < 11 ? 'Guten Morgen' : hour < 14 ? 'Guten Mittag' : hour < 18 ? 'Guten Tag' : hour < 22 ? 'Guten Abend' : 'Gute Nacht';
@@ -282,4 +288,109 @@ export function giftNudge(events, todos, today, hidden = new Set()) {
     if (!best || days < best.days) best = { id: e.id, title: e.title, days, key };
   }
   return best;
+}
+
+// ---- Das Plus für alles ---------------------------------------------------------------------------
+// Worum geht es: 'event' (Termin), 'shop' (Einkauf) oder 'todo' (Aufgabe)? Leerer Text: ''. Die Vermutung ist nur
+// ein Vorschlag, in der App lässt sie sich mit einem Tipp ändern. bought = Titel, die schon einmal auf der Liste standen.
+const CHORES = new Set(['🧹', '🧺', '🗑️', '🌱', '🛠️', '💶', '📦', '📞', '🛒']);          // Symbole, hinter denen eher Arbeit als ein Termin steckt
+const OUTING = /(?:gehen|treffen|feiern|grillen|essen|schwimmen|laufen|joggen|wandern|tanzen|fahren|fliegen)$/i;
+const BUY = /\s+(?:ein|nach)?(?:kaufen|holen|besorgen|mitbringen)$/i;
+const inShop = x => aisleOf(x).key !== 'rest';
+const lastWord = x => x.trim().split(/\s+/).pop();
+// „anrufen“, „putzen“: kleingeschrieben und auf -en/-ern/-eln (Hauptwörter wie „Tomaten“ schreibt man groß)
+const isTask = x => { const w = lastWord(x); return /\s/.test(x.trim()) && /^[a-zäöüß]{2,}(?:en|ern|eln)$/.test(w) && !OUTING.test(w) && !inShop(w); };
+export function guessKind(text, today, bought = []) {
+  const raw = String(text || '').trim();
+  if (!raw) return '';
+  const q = parseQuick(raw, today), title = q.title;
+  if (q.start !== undefined) return 'event';
+  const icon = guessIcon(title), outing = icon !== '📌' && !CHORES.has(icon);
+  if (!q.date) {
+    const name = x => splitQty(x).name.toLowerCase();
+    if (bought.some(b => name(b) === name(title)) || (BUY.test(title) && inShop(title.replace(BUY, '')))) return 'shop';
+    const parts = raw.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean);
+    if (parts.length > 1) return parts.some(isTask) ? 'todo' : 'shop';
+  }
+  if (isTask(title)) return 'todo';
+  const withWhom = /\s(?:mit|bei)\s+(.+)$/i.exec(title);                                       // „Kaffee mit Lena“ ist kein Einkauf
+  if (withWhom && !inShop(withWhom[1])) return 'event';
+  if (q.date) return outing ? 'event' : 'todo';
+  if (splitQty(title).qty || inShop(title)) return 'shop';
+  if (icon !== '📌') return outing ? 'event' : 'todo';
+  return /\s/.test(title) ? 'todo' : 'shop';
+}
+// Was davon kommt auf die Einkaufsliste? „Milch kaufen, 2 Paprika“ -> ['Milch', '2 Paprika']
+export const shopParts = text => String(text || '').split(/[,;\n]+/).map(x => { const t = x.trim(), bare = t.replace(BUY, ''); return inShop(bare) ? bare : t; }).filter(Boolean).map(x => x.slice(0, 120));
+// Gab es genau diesen Termin schon einmal? Dann lassen sich Uhrzeit, Dauer und Person übernehmen (der jüngste zählt).
+export function likeBefore(events, title) {
+  const q = String(title || '').trim().toLowerCase();
+  if (q.length < 3) return null;
+  return events.filter(e => !e.x && !e.allDay && String(e.title || '').trim().toLowerCase() === q).sort((a, b) => b.date.localeCompare(a.date) || (b.u || 0) - (a.u || 0))[0] || null;
+}
+
+// ---- Heute-Seite ----------------------------------------------------------------------------------
+// Das Tagesband: alle Termine mit Uhrzeit, je Person eine Spur (0 = ich, 1 = der andere, 2 = beide zusammen).
+// Gezeigt wird 7 bis 23 Uhr; ist früher oder später etwas, wird das Band weiter.
+export function dayBand(events, day, me) {
+  const blocks = eventsOn(events, day).filter(e => !e.allDay).map(ev => { const start = ev.start || 0; return { ev, start, end: Math.min(1440, start + Math.max(ev.dur || 0, 15)), lane: ev.who === 'p1' || ev.who === 'p2' ? (ev.who === me ? 0 : 1) : 2 }; });
+  const from = Math.min(7 * 60, ...blocks.map(b => Math.floor(b.start / 60) * 60)), to = Math.max(23 * 60, ...blocks.map(b => Math.ceil(b.end / 60) * 60));
+  return { from, to, blocks };
+}
+// Zeiten, in denen bei keinem von beiden etwas steht (ab nowMin, zwischen 8 und 23 Uhr, mindestens eine Stunde)
+export function sharedFree(events, day, nowMin = 0, min = 60, lo = 8 * 60, hi = 23 * 60) {
+  const out = [];
+  let at = Math.max(lo, nowMin);
+  for (const e of eventsOn(events, day).filter(x => !x.allDay)) {
+    const s = Math.min(e.start || 0, hi);
+    if (s - at >= min) out.push({ from: at, to: s });
+    at = Math.max(at, (e.start || 0) + (e.dur || 0));
+  }
+  if (hi - at >= min) out.push({ from: at, to: hi });
+  return out;
+}
+// Die nächsten Tage (ohne heute), an denen etwas ansteht
+export function nextDays(events, todos, today, span = 7, max = 3) {
+  const out = [];
+  for (let i = 1; i <= span && out.length < max; i++) { const d = addDays(today, i); if (events.some(e => occursOn(e, d)) || todos.some(t => !t.done && t.due === d)) out.push(d); }
+  return out;
+}
+// Was hat der andere eingetragen, geändert oder erledigt? prev = bisherige Meldungen, changes = frisch vom Dienst
+// ([{ old, it }]). Je Eintrag bleibt die neueste Meldung; nach zwei Tagen verfallen sie von selbst.
+export function collectNews(prev, changes, me, nowMs, max = 20) {
+  const fresh = [];
+  for (const { old, it } of changes) {
+    if (it.x || !it.m || it.m === me || !['event', 'todo', 'shop', 'meal'].includes(it.t)) continue;
+    const k = it.done ? (old && old.done ? '' : 'done') : !old || old.done ? 'new' : it.t === 'shop' ? '' : 'edit';
+    if (k) fresh.push({ id: it.id, k, at: nowMs });
+  }
+  const ids = new Set(fresh.map(f => f.id));
+  return [...fresh.reverse(), ...prev.filter(p => p && !ids.has(p.id) && nowMs - p.at < 2 * 86400000)].slice(0, max);
+}
+
+// ---- Die zwei Figuren oben in der Leiste -----------------------------------------------------------
+// Was gerade wichtig ist, das Dringendste zuerst: [{ k, text, id?, day? }] – k sagt der App, wohin ein Tipp führt.
+// d = { events, todos, shop, zettel (Text), me, name (des anderen, '' = noch nicht verbunden), today, now, off (kein Netz), pending }
+export function duoLines(d) {
+  const out = [], add = (k, text, more = {}) => out.push({ k, text: text.replace(/\.\.$/, '.'), ...more }), mine = x => !x.who || x.who === 'both' || x.who === d.me;
+  if (d.off) add('off', d.pending ? `Gerade kein Netz. ${d.pending} ${d.pending === 1 ? 'Änderung wartet' : 'Änderungen warten'} hier und ${d.pending === 1 ? 'geht' : 'gehen'} später von selbst raus.` : 'Gerade kein Netz. Du kannst trotzdem alles eintragen.');
+  const next = upNext(d.events.filter(mine), d.today, d.now);
+  if (next && (next.live || next.min <= 180)) add('event', next.live ? `${next.ev.title} läuft noch ${fmtDur(next.min)}.` : `${next.ev.title} ${inText(next.min)}.`, { id: next.ev.id, day: d.today });
+  if (d.zettel) add('zettel', `${d.name || 'Partner'}: „${d.zettel}“`);
+  const open = d.todos.filter(t => !t.done && t.due && mine(t)), late = open.filter(t => t.due < d.today), now = open.filter(t => t.due === d.today);
+  if (late.length) add('todo', late.length === 1 ? `„${late[0].title}“ ist überfällig.` : `${late.length} Aufgaben sind überfällig.`, late.length === 1 ? { id: late[0].id } : {});
+  if (now.length) add('todo', now.length === 1 ? `Heute noch: ${now[0].title}.` : `Heute noch ${now.length} Aufgaben, zuerst „${now[0].title}“.`, now.length === 1 ? { id: now[0].id } : {});
+  if (next && !next.live && next.min > 180) add('event', `Als Nächstes: ${next.ev.title} ${inText(next.min)}.`, { id: next.ev.id, day: d.today });
+  const bd = birthdays(d.events, d.today).find(b => b.days <= 7);
+  if (bd) add('day', `${bd.ev.title}: ${bd.days === 0 ? 'heute' : bd.days === 1 ? 'morgen' : `in ${bd.days} Tagen`}${bd.age > 0 ? `, wird ${bd.age}` : ''}.`, { day: bd.date });
+  const miss = d.shop.filter(i => !i.done).length;
+  if (miss) add('shop', miss === 1 ? 'Eine Sache steht auf der Einkaufsliste.' : `${miss} Sachen stehen auf der Einkaufsliste.`);
+  if (!d.name) add('pair', 'Hier ist noch ein Platz frei. Verbinde das zweite Handy.');
+  if (!out.length) add('', 'Alles erledigt. Schönen Tag euch beiden!');
+  return out;
+}
+// Was sie tragen: Hüte, wenn heute jemand Geburtstag hat, Mützen im Advent, ein Schal für zwei im Winter, eine Blüte im Frühling
+export function duoWear(day, birthday) {
+  const md = day.slice(5);
+  return birthday ? 'party' : md >= '12-01' && md <= '12-26' ? 'cap' : md >= '12-27' || md < '03-01' ? 'scarf' : md >= '03-20' && md < '06-01' ? 'bloom' : '';
 }

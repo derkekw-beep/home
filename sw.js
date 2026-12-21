@@ -9,6 +9,8 @@ const FILES = [
   './style.css',
   './app.js',
   './ui.js',
+  './duo.js',
+  './heute.js',
   './texte.js',
   './model.js',
   './smart.js',
@@ -70,7 +72,8 @@ self.addEventListener('push', event => {
   }));
 });
 self.addEventListener('notificationclick', event => {
-  const tab = (event.notification.data && event.notification.data.tab) || '';
+  const about = String(event.notification.tag || '');            // Zettel und Tagesüberblick stehen auf der Heute-Seite
+  const tab = /^zweiplan-(zettel|tag-)/.test(about) ? 'home' : (event.notification.data && event.notification.data.tab) || '';
   event.notification.close();
   event.waitUntil((async () => {
     const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

@@ -1,14 +1,14 @@
 // Alle längeren Texte der App an einem Ort: Farbthemen, Einführung, Vorstellungen einzelner Funktionen
 // und „Was ist neu“. Bei jeder neuen Funktion hier nachziehen.
 
-export const LOOKS = [['indigo', 'Indigo', '#5046e5'], ['rose', 'Rosé', '#e64980'], ['wald', 'Wald', '#2b8a3e'], ['ozean', 'Ozean', '#1c7ed6'], ['sonne', 'Sonne', '#e8590c'], ['mokka', 'Mokka', '#8a5a3c'], ['nacht', 'Tinte', '#343a52']];
+export const LOOKS = [['indigo', 'Indigo', '#4f46e5'], ['rose', 'Rosé', '#c2255c'], ['wald', 'Wald', '#237a35'], ['ozean', 'Ozean', '#1567b3'], ['sonne', 'Sonne', '#b93c06'], ['mokka', 'Mokka', '#8a5a3c'], ['nacht', 'Tinte', '#343a52']];
 
 // Bei neuen Funktionen nachziehen: hier steht nur, was man unbedingt wissen sollte (fünf Karten, je zwei bis drei Sätze).
 export const INTRO = [
-  ['🗓️', 'Euer gemeinsamer Kalender', 'Tippe auf das Plus und schreib einfach los: „Kino Freitag 20 Uhr“ – Datum und Uhrzeit erkennt die App von selbst. Einen Termin zur Seite wischen löscht oder verschiebt ihn. Oben schaltest du zwischen Tag und Woche um.'],
-  ['🛒', 'Eine Einkaufsliste für beide', 'Schreib auf, was fehlt – gern mehrere Sachen auf einmal: „Milch, Brot, Eier“. Im Laden hilft der Einkaufsmodus mit großen Zeilen. Unter „Rezepte“ genügt ein Name wie „Lasagne“ oder ein Link – die Zutaten kommen von selbst. Unter „Plan“ steht, was es diese Woche gibt.'],
+  ['🏠', 'Euer Tag auf einen Blick', 'Die erste Seite zeigt, was als Nächstes kommt, wann ihr beide frei habt und was noch zu tun ist. Dort kannst du dem anderen auch einen Zettel hinlegen. Die zwei Figuren oben seid ihr: Tippe sie an, und sie sagen dir, was gerade wichtig ist.'],
+  ['🗓️', 'Euer gemeinsamer Kalender', 'Tippe auf das Plus in der Mitte und schreib einfach los: „Kino Freitag 20 Uhr“. Datum und Uhrzeit erkennt die App von selbst. Einen Termin zur Seite wischen löscht oder verschiebt ihn.'],
+  ['🛒', 'Eine Einkaufsliste für beide', 'Schreib auf, was fehlt, gern mehrere Sachen auf einmal: „Milch, Brot, Eier“. Im Laden hilft der Einkaufsmodus mit großen Zeilen. Unter „Rezepte“ genügt ein Name wie „Lasagne“ oder ein Link, die Zutaten kommen von selbst. Unter „Plan“ steht, was es diese Woche gibt.'],
   ['✅', 'To-dos mit Datum und Person', '„Müll rausbringen morgen“ genügt. Aufgaben lassen sich zuweisen, bekommen Unterpunkte und können sich zwischen euch abwechseln. Der Wochenrückblick zeigt, wer was geschafft hat.'],
-  ['💌', 'Die Heute-Karte', 'Ganz oben steht, was als Nächstes kommt und wie viele Tage es noch bis zum Urlaub sind. Dort kannst du auch einen kleinen Zettel für den anderen hinlegen. Zu groß? Der Pfeil klappt sie ein.'],
   ['🔔', 'Nichts verpassen', 'Mit Mitteilungen erfährst du, wenn der andere etwas einträgt, und wirst an Termine erinnert. Das, die Farben, das Kalender-Abo fürs iPhone und die Sicherung findest du oben rechts in den Einstellungen.'],
 ];
 
@@ -24,6 +24,15 @@ export const TOURS = {
 
 // Neueste Version zuerst. Bei jedem Update mit sichtbaren Änderungen oben einen Eintrag ergänzen.
 export const NEWS = [
+  ['3.0', '21. Dezember 2026', [
+    ['🏠', 'Die neue Heute-Seite', 'Die App öffnet jetzt mit eurem Tag: was als Nächstes kommt, eure beiden Tage übereinander, gemeinsame freie Zeit, Aufgaben, Essen und Einkauf. Wer lieber mit dem Kalender startet, stellt das in den Einstellungen um.'],
+    ['💞', 'Ihr zwei oben in der Leiste', 'Aus dem kleinen Begleiter sind zwei Figuren in euren Farben geworden. Tippe sie an, und sie sagen dir, was gerade wichtig ist. Ohne Netz rücken sie auseinander.'],
+    ['➕', 'Ein Plus für alles', 'Das Plus sitzt jetzt in der Mitte. Auf der Heute-Seite schreibst du einfach los: „Milch“ kommt auf die Einkaufsliste, „Zahnarzt Do 15 Uhr“ in den Kalender, „Müll morgen“ zu den To-dos.'],
+    ['👀', 'Sehen, was der andere gemacht hat', 'Auf der Heute-Seite steht, was seit deinem letzten Blick dazugekommen, geändert oder erledigt ist.'],
+    ['🔁', 'Wie letztes Mal', 'Steht ein Termin schon einmal im Kalender, übernimmt ein Tipp Uhrzeit, Dauer und Person. Seltenes liegt jetzt unter „Weitere Angaben“.'],
+    ['👆', 'Aufgaben und Einkäufe wischen', 'Aufgaben nach rechts: auf morgen oder eine Woche weiter. Nach links: Löschen, auch auf der Einkaufsliste. Alles lässt sich kurz rückgängig machen.'],
+    ['🎨', 'Alles neu gezeichnet', 'Klarere Flächen, größere Schrift, bessere Lesbarkeit im Hellen und im Dunkeln. Fenster schließt du, indem du sie nach unten ziehst.'],
+  ]],
   ['2.0', '15. November 2026', [
     ['🗓️', 'Termine im iPhone-Kalender', 'Unter Einstellungen › Eure Daten richtest du ein Abo ein. Dann stehen eure Termine auch im Kalender des iPhones, im Sperrbildschirm und in Widgets.'],
     ['➕', 'Mengen werden zusammengezählt', 'Steht „1 l Milch“ schon auf der Liste und ein Rezept bringt noch 500 ml, wird daraus eine Zeile mit 1,5 l.'],
