@@ -24,6 +24,9 @@ export const TOURS = {
 
 // Neueste Version zuerst. Bei jedem Update mit sichtbaren Änderungen oben einen Eintrag ergänzen.
 export const NEWS = [
+  ['3.1', '22. Dezember 2026', [
+    ['🫧', 'Eine Leiste aus Glas', 'Die Leiste unten schwebt jetzt und lässt durchschimmern, was darunter liegt. Ein Tropfen gleitet mit, wenn du die Seite wechselst. Auch die Sprechblase der Figuren und die kurzen Hinweise sind aus Glas.'],
+  ]],
   ['3.0', '21. Dezember 2026', [
     ['🏠', 'Die neue Heute-Seite', 'Die App öffnet jetzt mit eurem Tag: was als Nächstes kommt, eure beiden Tage übereinander, gemeinsame freie Zeit, Aufgaben, Essen und Einkauf. Wer lieber mit dem Kalender startet, stellt das in den Einstellungen um.'],
     ['💞', 'Ihr zwei oben in der Leiste', 'Aus dem kleinen Begleiter sind zwei Figuren in euren Farben geworden. Tippe sie an, und sie sagen dir, was gerade wichtig ist. Ohne Netz rücken sie auseinander.'],

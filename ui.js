@@ -136,8 +136,15 @@ export function toastAction(text, label, fn) {
 
 // Zeile, die sich zur Seite wischen lässt: nach rechts gezogen erscheinen die linken Knöpfe, nach links die rechten.
 // main = die eigentliche Zeile; left/right = Listen von [Beschriftung, Aktion, Klasse?]
-let openRow = null;
-const closeRow = () => { if (openRow) { openRow.classList.remove('l', 'r'); openRow.firstChild.nextSibling.nextSibling.style.transform = ''; openRow = null; } };
+let openRow = null, touched = null, heldTimer;
+const held = new Set();
+const closeRow = () => { if (openRow) { openRow.classList.remove('l', 'r'); openRow.firstChild.nextSibling.nextSibling.style.transform = ''; openRow = null; settle(); } };
+// Neu zeichnen, ohne eine Zeile unter dem Finger wegzureißen: Liegt der Finger auf einer oder steht eine offen (zum Beispiel weil
+// gerade ein Abgleich ankommt), wird es nachgeholt, sobald sie zu ist. Der kurze Abstand lässt dem Tipp, der sie schließt, sein Ziel.
+export function whenCalm(fn) {
+  if (touched?.isConnected || openRow?.isConnected) held.add(fn); else { held.delete(fn); fn(); }
+}
+function settle() { clearTimeout(heldTimer); if (held.size) heldTimer = setTimeout(() => { for (const fn of [...held]) whenCalm(fn); }, 320); }
 document.addEventListener('touchstart', e => { if (openRow && !openRow.contains(e.target)) closeRow(); }, { passive: true });
 export function swipeRow(main, left, right) {
   const btn = ([label, fn, cls]) => h('button', { type: 'button', class: `sw-btn ${cls || ''}`, onclick: () => { closeRow(); fn(); } }, label);
@@ -148,7 +155,8 @@ export function swipeRow(main, left, right) {
   const set = x => { main.style.transform = x ? `translateX(${x}px)` : ''; };
   wrap.addEventListener('touchstart', e => {
     e.stopPropagation();                                   // die Tagesansicht soll hier nicht mitblättern
-    if (e.touches.length !== 1) { x0 = null; return; }
+    touched = e.touches.length === 1 ? wrap : null;
+    if (!touched) { x0 = null; return settle(); }
     if (openRow && openRow !== wrap) closeRow();
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; lock = '';
     base = wrap.classList.contains('l') ? WL : wrap.classList.contains('r') ? -WR : 0;
@@ -163,6 +171,7 @@ export function swipeRow(main, left, right) {
     set(Math.max(-WR, Math.min(WL, base + dx)));
   }, { passive: false });
   const end = () => {
+    touched = null; settle();
     if (x0 === null) return;
     x0 = null;
     wrap.classList.remove('drag');

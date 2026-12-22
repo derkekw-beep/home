@@ -7,7 +7,7 @@ import * as RC from './recipes.js';
 import { createStore } from './store.js';
 import { API, LOCAL } from './config.js';
 import * as Push from './push.js';
-import { $, today, nowMin, fmtDay, h, icon, play, known, knownDone, giveFile, focusSoon, toast, swipe, confirmBtn, seg, field, toastAction, swipeRow } from './ui.js';
+import { $, today, nowMin, fmtDay, h, icon, play, known, knownDone, giveFile, focusSoon, toast, swipe, confirmBtn, seg, field, toastAction, swipeRow, whenCalm } from './ui.js';
 import { duo, duoLife, duoDo, setDuo, setMood, setLines, hush, cheer } from './duo.js';
 import { createHome } from './heute.js';
 import { LOOKS, INTRO, TOURS, NEWS } from './texte.js';
@@ -125,7 +125,7 @@ function buildShell() {
         h('button', { class: 'icon-btn', id: 'btnSettings', type: 'button', 'aria-label': 'Einstellungen', onclick: openSettings }, icon('more')))),
     h('button', { class: 'sync', id: 'syncBadge', type: 'button', onclick: openSettings }),
     h('main', { id: 'view' }),
-    h('nav', { class: 'tabs' }, TABS.slice(0, 2).map(tabBtn),
+    h('nav', { class: 'tabs' }, h('i', { class: 'drop' }), TABS.slice(0, 2).map(tabBtn),
       h('button', { class: 'fab', id: 'fab', type: 'button', onclick: plus }, icon('plus')), TABS.slice(2).map(tabBtn)));
   setLines(whatMatters);
   duoLife();
@@ -165,9 +165,18 @@ function setTab(id) {
   play(v, 'in-up');
 }
 
+// Der Glastropfen in der Leiste gleitet zum gewählten Reiter und zieht sich unterwegs in die Länge
+function glide() {
+  const bar = $('.tabs'), was = bar.dataset.on;
+  if (was === ui.tab) return;
+  bar.dataset.on = ui.tab;
+  if (was && !matchMedia('(prefers-reduced-motion: reduce)').matches) $('.drop').animate([{ scale: '1 1' }, { scale: '1.24 .86', offset: .35 }, { scale: '.97 1.03', offset: .75 }, { scale: '1 1' }], { duration: 420, easing: 'ease-out' });
+}
+
 function update() {
   if (!$('#view')) return;
   const t = today();
+  glide();
   for (const b of document.querySelectorAll('.tab')) b.classList.toggle('on', b.dataset.tab === ui.tab);
   const openShop = store.all('shop').filter(i => !i.done).length;
   const dueTodo = store.all('todo').filter(i => !i.done && i.due && i.due <= t && (!i.who || i.who === 'both' || i.who === store.me)).length;
@@ -1287,7 +1296,7 @@ store.on((what, detail) => {
   if (what === 'remote') { home.remember(detail); remoteToast(detail); }
   if (what === 'data' || what === 'status') planSoon();
   if (what === 'local') { clearTimeout(pushTimer); pushTimer = setTimeout(() => store.sync(), 350); }
-  if (what === 'data') { if (!store.cfg) { disconnect(); home.forget(); } render(); if (store.cfg) connect(); }
+  if (what === 'data') { if (!store.cfg) { disconnect(); home.forget(); render(); } else { whenCalm(render); connect(); } }
   if (what === 'status') { updateSync(); if (store.status === 'denied') disconnect(); }
 });
 document.addEventListener('visibilitychange', () => {
@@ -1300,8 +1309,9 @@ addEventListener('offline', () => { disconnect(); store.sync(); });
 setInterval(() => {
   if (document.hidden || !store.cfg) return;
   store.sync();
-  if ((ui.tab === 'home' || ui.tab === 'cal') && !sheet) { if (ui.follow && ui.day !== today()) ui.day = today(); update(); }
+  if ((ui.tab === 'home' || ui.tab === 'cal') && !sheet) whenCalm(tick);
 }, 45000);
+function tick() { if (ui.follow && ui.day !== today()) ui.day = today(); update(); }
 
 // Alle 20 Sekunden „ich bin noch da“: hält die Verbindung wach, erkennt eine tote Verbindung – und der Dienst
 // weiß, dass die App wirklich offen ist (nur dann spart er sich die Mitteilung über Änderungen).

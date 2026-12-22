@@ -6,7 +6,7 @@ import * as M from './model.js';
 import * as S from './smart.js';
 import * as X from './extra.js';
 import * as RC from './recipes.js';
-import { $, today, nowMin, fmtDay, h, toast, toastAction, seg, field, knownDone, focusSoon } from './ui.js';
+import { $, today, nowMin, fmtDay, h, toast, toastAction, seg, field, knownDone, focusSoon, whenCalm } from './ui.js';
 import { cheer } from './duo.js';
 
 const NEWS_KEY = 'zweiplan-neues';
@@ -177,12 +177,13 @@ export function createHome(app) {
     focusSoon(input);
   }
 
+  const again = () => { if (ui.tab === 'home' && $('#homePane')) view.update(); };
   return { view, openPlus,
     // frisch vom Dienst: für „Neu von …“ merken
     remember(list) {
       const next = S.collectNews(readNews(), list, store.me, Date.now());
       writeNews(next);
-      if (next.length && ui.tab === 'home' && $('#homePane')) view.update();     // die Einträge selbst sind da schon gezeichnet
+      if (next.length) whenCalm(again);     // die Einträge selbst sind da schon gezeichnet
     },
     forget() { try { localStorage.removeItem(NEWS_KEY); } catch { /* egal */ } } };
 }
