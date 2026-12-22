@@ -8,16 +8,19 @@
   --hero: var(--a); --accent: var(--a); --accent-ink: #ffffff; --accent-soft: color-mix(in srgb, var(--a) 12%, #ffffff);
   --raised: #ffffff; --danger: #a61c16; --ok: #237a35;
   --float: 0 2px 6px rgba(20, 16, 40, .08), 0 12px 32px rgba(20, 16, 40, .16);
-  --glass: color-mix(in srgb, var(--card) 48%, transparent); --sheen: rgba(255, 255, 255, .45);
-  --rim: rgba(255, 255, 255, .95) rgba(255, 255, 255, .6) rgba(255, 255, 255, .6) rgba(255, 255, 255, .95);
-  --hover: 0 0 0 .5px rgba(20, 16, 40, .1), 0 1px 3px rgba(20, 16, 40, .08), 0 10px 30px rgba(20, 16, 40, .18);
+  /* Wie viel das Glas deckt (Einstellung „Glas“, app.js setzt data-level): hell k, dunkel d; 1 Karten, 2 Leiste und Hinweise, 3 Fenster */
+  --k1: 62%; --k2: 60%; --k3: 80%; --d1: 48%; --d2: 72%; --d3: 78%;
+  --glass: color-mix(in srgb, var(--card) var(--k2), transparent); --sheen: rgba(255, 255, 255, .5);
+  /* Glas wie in iOS 27: innen ein helles Glanzlicht (oben links und unten rechts), außen eine dunkle Kante. Das hebt die Schichten voneinander ab */
+  --rim: #fff rgba(255, 255, 255, .5) rgba(255, 255, 255, .8) #fff; --dark: rgba(20, 16, 40, .2);
+  --hover: 0 0 0 .75px var(--dark), 0 1px 3px rgba(20, 16, 40, .1), 0 12px 32px rgba(20, 16, 40, .2);
   /* Flächen aus Glas. Echte Unschärfe haben nur Kopfzeile, Leiste, Fenster und Hinweise; hinter den Karten liegt nur weiches Licht (--sky), da genügt Durchsicht */
   --light: none; --sky: var(--light) 0 0 / 100% 100% no-repeat var(--bg);          /* Licht in den Farben der zwei, von app.js als kleines Bild gezeichnet */
-  --pane: color-mix(in srgb, var(--card) 58%, transparent); --thick: color-mix(in srgb, color-mix(in srgb, var(--bg) 60%, #fff) 78%, transparent); --day: color-mix(in srgb, var(--card) 84%, transparent);
+  --pane: color-mix(in srgb, var(--card) var(--k1), transparent); --thick: color-mix(in srgb, color-mix(in srgb, var(--bg) 60%, #fff) var(--k3), transparent); --day: color-mix(in srgb, var(--card) 84%, transparent);
   --well: color-mix(in srgb, var(--ink) 7%, transparent); --hair: color-mix(in srgb, var(--ink) 11%, transparent); --tint: color-mix(in srgb, var(--accent) 13%, transparent);
   --link: color-mix(in srgb, var(--accent) 57%, var(--ink));
-  --edge: inset 0 0 0 1px rgba(255, 255, 255, .5), inset 0 1.5px 0 rgba(255, 255, 255, .9), 0 6px 18px rgba(20, 16, 40, .07);
-  --edge-s: inset 0 0 0 1px rgba(255, 255, 255, .45), inset 0 1px 0 rgba(255, 255, 255, .8);
+  --edge: inset 0 0 0 1px rgba(255, 255, 255, .55), inset 0 1.5px 0 #fff, 0 0 0 .5px rgba(20, 16, 40, .13), 0 6px 18px rgba(20, 16, 40, .08);
+  --edge-s: inset 0 0 0 1px rgba(255, 255, 255, .5), inset 0 1px 0 rgba(255, 255, 255, .95), 0 0 0 .5px rgba(20, 16, 40, .13);
   --r: 20px; --tabs: 64px;
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
   --gap: max(12px, calc(var(--sab) - 12px)); --bar: calc(var(--tabs) + var(--gap));      /* Leiste schwebt um --gap über dem Rand; --bar = was sie unten verdeckt */
@@ -38,10 +41,10 @@
     --ink: #f4f3f8; --muted: color-mix(in srgb, var(--a) 7%, #cbc9d4); --line: color-mix(in srgb, var(--a) 12%, #302f36); --soft: color-mix(in srgb, var(--a) 12%, #29282e);
     --hero: color-mix(in srgb, var(--a) 58%, #17151f); --accent: color-mix(in srgb, var(--a) 52%, white); --accent-ink: #14121a; --accent-soft: color-mix(in srgb, var(--a) 28%, #19181d);
     --raised: color-mix(in srgb, #ffffff 13%, var(--soft)); --danger: #ff8a80; --ok: #5fd07f; --float: 0 2px 6px rgba(0, 0, 0, .3), 0 12px 32px rgba(0, 0, 0, .5);
-    --glass: color-mix(in srgb, var(--card) 68%, transparent); --sheen: rgba(255, 255, 255, .06); --hover: 0 0 0 .5px rgba(0, 0, 0, .5), 0 10px 30px rgba(0, 0, 0, .5);
-    --rim: rgba(255, 255, 255, .24) rgba(255, 255, 255, .11) rgba(255, 255, 255, .11) rgba(255, 255, 255, .24);
-    --thick: color-mix(in srgb, var(--bg) 74%, transparent); --pane: rgba(255, 255, 255, .07); --well: rgba(255, 255, 255, .09); --hair: rgba(255, 255, 255, .11); --tint: color-mix(in srgb, var(--accent) 16%, transparent);
-    --edge: inset 0 0 0 1px rgba(255, 255, 255, .07), inset 0 1px 0 rgba(255, 255, 255, .2), 0 6px 18px rgba(0, 0, 0, .22); --edge-s: inset 0 0 0 1px rgba(255, 255, 255, .06), inset 0 1px 0 rgba(255, 255, 255, .16);
+    --glass: color-mix(in srgb, var(--card) var(--d2), transparent); --sheen: rgba(255, 255, 255, .08); --dark: rgba(0, 0, 0, .75); --hover: 0 0 0 .75px var(--dark), 0 12px 32px rgba(0, 0, 0, .55);
+    --rim: rgba(255, 255, 255, .42) rgba(255, 255, 255, .1) rgba(255, 255, 255, .22) rgba(255, 255, 255, .34);
+    --thick: color-mix(in srgb, var(--bg) var(--d3), transparent); --pane: color-mix(in srgb, #3b3a46 var(--d1), transparent); --well: rgba(255, 255, 255, .09); --hair: rgba(255, 255, 255, .11); --tint: color-mix(in srgb, var(--accent) 16%, transparent);
+    --edge: inset 0 0 0 1px rgba(255, 255, 255, .08), inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 0 .75px rgba(0, 0, 0, .5), 0 6px 18px rgba(0, 0, 0, .25); --edge-s: inset 0 0 0 1px rgba(255, 255, 255, .07), inset 0 1px 0 rgba(255, 255, 255, .24), 0 0 0 .75px rgba(0, 0, 0, .4);
   }
 }
 :root[data-theme=dark] {
@@ -49,12 +52,14 @@
   --ink: #f4f3f8; --muted: color-mix(in srgb, var(--a) 7%, #cbc9d4); --line: color-mix(in srgb, var(--a) 12%, #302f36); --soft: color-mix(in srgb, var(--a) 12%, #29282e);
   --hero: color-mix(in srgb, var(--a) 58%, #17151f); --accent: color-mix(in srgb, var(--a) 52%, white); --accent-ink: #14121a; --accent-soft: color-mix(in srgb, var(--a) 28%, #19181d);
   --raised: color-mix(in srgb, #ffffff 13%, var(--soft)); --danger: #ff8a80; --ok: #5fd07f; --float: 0 2px 6px rgba(0, 0, 0, .3), 0 12px 32px rgba(0, 0, 0, .5);
-  --glass: color-mix(in srgb, var(--card) 68%, transparent); --sheen: rgba(255, 255, 255, .06); --hover: 0 0 0 .5px rgba(0, 0, 0, .5), 0 10px 30px rgba(0, 0, 0, .5);
-  --rim: rgba(255, 255, 255, .24) rgba(255, 255, 255, .11) rgba(255, 255, 255, .11) rgba(255, 255, 255, .24);
-  --thick: color-mix(in srgb, var(--bg) 74%, transparent); --pane: rgba(255, 255, 255, .07); --well: rgba(255, 255, 255, .09); --hair: rgba(255, 255, 255, .11); --tint: color-mix(in srgb, var(--accent) 16%, transparent);
-  --edge: inset 0 0 0 1px rgba(255, 255, 255, .07), inset 0 1px 0 rgba(255, 255, 255, .2), 0 6px 18px rgba(0, 0, 0, .22); --edge-s: inset 0 0 0 1px rgba(255, 255, 255, .06), inset 0 1px 0 rgba(255, 255, 255, .16);
+  --glass: color-mix(in srgb, var(--card) var(--d2), transparent); --sheen: rgba(255, 255, 255, .08); --dark: rgba(0, 0, 0, .75); --hover: 0 0 0 .75px var(--dark), 0 12px 32px rgba(0, 0, 0, .55);
+  --rim: rgba(255, 255, 255, .42) rgba(255, 255, 255, .1) rgba(255, 255, 255, .22) rgba(255, 255, 255, .34);
+  --thick: color-mix(in srgb, var(--bg) var(--d3), transparent); --pane: color-mix(in srgb, #3b3a46 var(--d1), transparent); --well: rgba(255, 255, 255, .09); --hair: rgba(255, 255, 255, .11); --tint: color-mix(in srgb, var(--accent) 16%, transparent);
+  --edge: inset 0 0 0 1px rgba(255, 255, 255, .08), inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 0 .75px rgba(0, 0, 0, .5), 0 6px 18px rgba(0, 0, 0, .25); --edge-s: inset 0 0 0 1px rgba(255, 255, 255, .07), inset 0 1px 0 rgba(255, 255, 255, .24), 0 0 0 .75px rgba(0, 0, 0, .4);
   color-scheme: dark;
 }
+:root[data-level=klar] { --k1: 44%; --k2: 52%; --k3: 68%; --d1: 32%; --d2: 69%; --d3: 66%; }
+:root[data-level=satt] { --k1: 82%; --k2: 80%; --k3: 91%; --d1: 74%; --d2: 86%; --d3: 90%; }
 /* Ohne Glas (Einstellung, „weniger Transparenz“, „mehr Kontrast“, alter Browser; app.js setzt data-glass): feste Flächen */
 :root:not([data-glass=on]) {
   --sky: var(--bg) !important; --glass: var(--card) !important; --pane: var(--card) !important; --thick: var(--bg) !important; --day: var(--card) !important;
@@ -92,11 +97,11 @@ h1, h2, h3, p { margin: 0; }
 #app { height: 100%; display: flex; flex-direction: column; }
 .head { position: absolute; left: 0; right: 0; top: 0; z-index: 4; pointer-events: none; }
 .head > * { pointer-events: auto; }
-.head::before {          /* Milchglas, das nach unten ausläuft: Was hochscrollt, verschwimmt, statt abgeschnitten zu werden */
-  content: ""; position: absolute; inset: 0 0 -16px; z-index: -1; background: color-mix(in srgb, var(--bg) 62%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%);
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), rgba(0, 0, 0, 0)); mask-image: linear-gradient(#000 calc(100% - 24px), rgba(0, 0, 0, 0));
+.head::before {          /* ein gleichmäßiges Band aus Glas, erst sobald Inhalt darunter liegt (app.js setzt .under) */
+  content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--bg) var(--k3), transparent); box-shadow: 0 .75px 0 var(--dark), 0 6px 18px rgba(20, 16, 40, .06);
+  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); opacity: 0; transition: opacity .2s;
 }
+.head.under::before { opacity: 1; }
 :root:not([data-glass=on]) .head::before { background: var(--bg); }
 .top { display: flex; align-items: center; gap: 6px; padding: calc(var(--sat) + 10px) 14px 8px 18px; min-height: calc(var(--sat) + 66px); }
 .top-left { flex: 1; min-width: 0; }
@@ -121,9 +126,10 @@ h1, h2, h3, p { margin: 0; }
 /* Dünnes Glas: was über dem Inhalt schwebt (Leiste, Hinweis, Sprechblase). Fenster und Kopfzeile sind dicker (--thick), dort wird gelesen und getippt.
    Schrift darauf immer in --ink: Sie bleibt lesbar, egal was gerade darunter durchläuft (tools/glas_test.mjs misst es). */
 .tabs, #toast, .say {
-  background: linear-gradient(var(--sheen), rgba(255, 255, 255, 0) 60%), var(--glass); color: var(--ink); box-shadow: var(--hover);
-  -webkit-backdrop-filter: blur(11px) saturate(200%); backdrop-filter: blur(11px) saturate(200%);
+  background: radial-gradient(70% 130% at 8% 0, var(--sheen), rgba(255, 255, 255, 0)), var(--glass); color: var(--ink); box-shadow: var(--hover);
+  -webkit-backdrop-filter: blur(20px) saturate(190%); backdrop-filter: blur(20px) saturate(190%);
 }
+:root[data-level=klar] :is(.tabs, #toast, .say) { -webkit-backdrop-filter: blur(13px) saturate(200%); backdrop-filter: blur(13px) saturate(200%); }
 .tabs::after, #toast::after, .say::after, .sheet::after {          /* Lichtkante: oben links und unten rechts hell. Nicht als Maske: Die bremst Safari bei großen Flächen stark */
   content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1.2px solid; border-color: var(--rim); pointer-events: none;
 }
@@ -135,14 +141,14 @@ h1, h2, h3, p { margin: 0; }
 /* Tropfen unter dem gewählten Reiter; er gleitet mit, wenn man wechselt */
 .drop {
   position: absolute; grid-column: 1 / 2; inset: 5px 0; border-radius: 27px; background: color-mix(in srgb, var(--accent-soft) 90%, transparent);
-  box-shadow: inset 0 1px 0 var(--sheen); translate: calc(var(--i, 0) * 100% + var(--skip, 0px)); transition: translate .42s cubic-bezier(.3, 1, .3, 1);
+  box-shadow: var(--edge-s); translate: calc(var(--i, 0) * 100% + var(--skip, 0px)); transition: translate .42s cubic-bezier(.3, 1, .3, 1);
 }
 .tabs[data-on=cal] { --i: 1; }
 .tabs[data-on=shop] { --i: 2; --skip: 66px; }
 .tabs[data-on=todo] { --i: 3; --skip: 66px; }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--ink); font-size: 11px; font-weight: 700; position: relative; }
 .tab.on { color: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
-.tab:active .ic { transform: scale(.9); }
+.tabs:active .drop { scale: 1.05; }
 .tab .ic { transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
 .tab.on .ic { transform: translateY(-1px) scale(1.1); }
 .badge { position: absolute; top: 6px; left: calc(50% + 7px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-soft); color: var(--link); font: 700 11px/18px var(--round); text-align: center; display: none; }
@@ -156,7 +162,7 @@ h1, h2, h3, p { margin: 0; }
   color: var(--accent-ink); display: grid; place-items: center; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1);
 }
 .fab .ic { width: 27px; height: 27px; transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
-.fab:active { transform: scale(.92); }
+.fab:active { transform: scale(1.1); }          /* Glas wölbt sich dem Finger entgegen */
 .fab:active .ic { transform: rotate(90deg); }
 
 /* ---- Heute-Seite ---- */
@@ -295,14 +301,14 @@ button.gap:active span { color: var(--link); }
 
 /* ---- Kalender: mehrere Tage, Geburtstage ---- */
 .agenda { display: flex; flex-direction: column; gap: 8px; }
-.ag-day { display: grid; grid-template-columns: 64px 1fr; background: var(--pane); box-shadow: var(--edge); border-radius: 18px; overflow: hidden; }
+.ag-day { display: grid; grid-template-columns: 70px 1fr; background: var(--pane); box-shadow: var(--edge); border-radius: 18px; overflow: hidden; }
 .ag-day.past { opacity: .55; }
 .ag-day.today { box-shadow: 0 0 0 2px var(--accent), var(--edge-s); }
-.ag-head { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 9px 4px; border-right: 1px solid var(--hair); }
+.ag-head { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 9px 1px; border-right: 1px solid var(--hair); }
 .ag-head b { font-size: 21px; font-weight: 800; line-height: 1.15; }
 .ag-wd { font-size: 13px; font-weight: 700; color: var(--muted); }
 .ag-wd.hol { color: var(--danger); }
-.ag-head .hol-name { font-size: 10px; text-align: center; line-height: 1.1; }
+.ag-head .hol-name { font-size: 9.5px; letter-spacing: -.01em; text-align: center; line-height: 1.1; }
 .now-tag { background: var(--accent); color: var(--accent-ink); font-size: 11px; padding: 1px 7px; }
 .ag-list { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 4px 0; }
 .ag-row { display: flex; align-items: center; gap: 8px; padding: 9px 12px; min-width: 0; width: 100%; }
@@ -515,7 +521,7 @@ select { padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg x
 /* ---- Einstellungen, Was ist neu ---- */
 .set h3 { margin: 6px 4px 9px; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
 .set-body { background: var(--pane); box-shadow: var(--edge); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
-.set-body .code-box { padding: 0; }
+.set-body .code-box { padding: 0; background: none; box-shadow: none; }
 .looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .looks button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px 8px; border-radius: 16px; font-size: 13px; font-weight: 700; color: var(--muted); border: 2px solid transparent; }
 .looks button i { width: 36px; height: 36px; border-radius: 50%; background: var(--c); }

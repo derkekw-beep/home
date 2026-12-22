@@ -26,7 +26,7 @@ export const TOURS = {
 export const NEWS = [
   ['3.2', '22. Dezember 2026', [
     ['💎', 'Alles aus Glas', 'Karten, Knöpfe, Fenster und die Kopfzeile sind jetzt durchsichtig. Dahinter leuchtet weiches Licht in euren beiden Farben. Änderst du deine Farbe, ändert sich auch das Licht.'],
-    ['🎛️', 'Lieber ohne?', 'Unter Einstellungen, Aussehen lässt sich „Durchsichtiges Glas“ ausschalten. Dann sind alle Flächen fest, nur auf deinem Gerät.'],
+    ['🎛️', 'Lieber ohne?', 'Unter Einstellungen, Aussehen, Glas stellst du ein, wie klar oder getönt es ist, oder schaltest es aus. Das gilt nur auf deinem Gerät.'],
   ]],
   ['3.1', '22. Dezember 2026', [
     ['🫧', 'Eine Leiste aus Glas', 'Die Leiste unten schwebt jetzt und lässt durchschimmern, was darunter liegt. Ein Tropfen gleitet mit, wenn du die Seite wechselst. Auch die Sprechblase der Figuren und die kurzen Hinweise sind aus Glas.'],

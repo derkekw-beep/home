@@ -18,10 +18,10 @@ const TAB_IDS = ['home', 'cal', 'shop', 'todo'];
 const ui = { tab: 'home', day: M.ymd(new Date()), month: false, filter: '', follow: true };
 
 // ---- Aussehen (je Gerät): Hell/Dunkel und Farbthema --------------------------------------------
-const prefs = { v: 3, theme: 'auto', look: 'indigo', buddy: 'cute', start: 'home', mode: 'day', mute: [], glass: true };   // buddy: 'cute' (lebendig) | 'plain' (ruhig) | 'off'
+const prefs = { v: 3, theme: 'auto', look: 'indigo', buddy: 'cute', start: 'home', mode: 'day', mute: [], glass: 'mitte' };          // glass: 'klar' | 'mitte' | 'satt' | 'off'   // buddy: 'cute' (lebendig) | 'plain' (ruhig) | 'off'
 try {
   const old = JSON.parse(localStorage.getItem('zweiplan-prefs') || 'null');
-  if (old) { if (!(old.v >= 3)) { old.v = 3; if (old.start === 'cal') old.start = 'home'; } Object.assign(prefs, old); }   // vor 3.0 war „Kalender“ die Voreinstellung
+  if (old) { if (!(old.v >= 3)) { old.v = 3; if (old.start === 'cal') old.start = 'home'; } Object.assign(prefs, old); if (!['klar', 'mitte', 'satt', 'off'].includes(prefs.glass)) prefs.glass = prefs.glass === false ? 'off' : 'mitte'; }   // vor 3.0 war „Kalender“ die Voreinstellung
 } catch { /* Standard */ }
 // Eine CSS-Farbe (auch gemischt) als #rrggbb – die Statusleiste versteht nur einfache Farben
 function flatColor(css) {
@@ -56,7 +56,7 @@ function applyPrefs(saveIt) {
   if (prefs.theme === 'auto') delete el.dataset.theme; else el.dataset.theme = prefs.theme;
   el.dataset.look = LOOKS.some(l => l[0] === prefs.look) ? prefs.look : 'indigo';
   el.dataset.buddy = ['cute', 'plain', 'off'].includes(prefs.buddy) ? prefs.buddy : 'cute';
-  el.dataset.glass = prefs.glass !== false && glassOk() ? 'on' : 'off';
+  el.dataset.glass = prefs.glass !== 'off' && glassOk() ? 'on' : 'off'; el.dataset.level = prefs.glass;
   shine();
   const bg = flatColor('var(--bg)');                                       // Farbe der Statusleiste mitziehen
   if (bg) for (const m of document.querySelectorAll('meta[name=theme-color]')) { m.removeAttribute('media'); m.content = bg; }
@@ -150,6 +150,7 @@ function buildShell() {
     h('nav', { class: 'tabs' }, h('i', { class: 'drop' }), TABS.slice(0, 2).map(tabBtn),
       h('button', { class: 'fab', id: 'fab', type: 'button', onclick: plus }, icon('plus')), TABS.slice(2).map(tabBtn)));
   new ResizeObserver(() => document.documentElement.style.setProperty('--head', `${head.offsetHeight}px`)).observe(head);      // so viel hält die Ansicht oben frei
+  { const v = $('#view'), under = () => head.classList.toggle('under', v.scrollTop > 6); v.addEventListener('scroll', under, { passive: true }); }
   setLines(whatMatters);
   duoLife();
 }
@@ -1116,7 +1117,7 @@ function openSettings() {
     group('Aussehen', theme, looks,
       field('Beim Öffnen zeigen', seg([['home', 'Heute'], ['cal', 'Kalender'], ['shop', 'Einkauf'], ['todo', 'To-dos']], prefs.start, v => { prefs.start = v; applyPrefs(true); })),
       field('Ihr zwei oben in der Leiste', seg([['cute', 'Lebendig'], ['plain', 'Ruhig'], ['off', 'Aus']], prefs.buddy, v => { prefs.buddy = v; applyPrefs(true); cheer('wink'); })),
-      h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'glassBox', checked: prefs.glass !== false, onchange: e => { prefs.glass = e.target.checked; applyPrefs(true); } }), h('span', {}, 'Durchsichtiges Glas')),
+      field('Glas', seg([['klar', 'Klarer'], ['mitte', 'Standard'], ['satt', 'Getönter'], ['off', 'Aus']], prefs.glass, v => { prefs.glass = v; applyPrefs(true); })),
       glassOk() ? null : h('p', { class: 'hint' }, 'Dieses Gerät bittet um weniger Transparenz oder mehr Kontrast. Darum bleiben die Flächen hier fest.')),
     group('Mitteilungen',
       h('label', { class: 'switch' }, pushBox, h('span', {}, 'Mitteilungen auf diesem Gerät')),
