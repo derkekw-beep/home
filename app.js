@@ -18,7 +18,7 @@ const TAB_IDS = ['home', 'cal', 'shop', 'todo'];
 const ui = { tab: 'home', day: M.ymd(new Date()), month: false, filter: '', follow: true };
 
 // ---- Aussehen (je Gerät): Hell/Dunkel und Farbthema --------------------------------------------
-const prefs = { v: 3, theme: 'auto', look: 'indigo', buddy: 'cute', start: 'home', mode: 'day', mute: [] };   // buddy: 'cute' (lebendig) | 'plain' (ruhig) | 'off'
+const prefs = { v: 3, theme: 'auto', look: 'indigo', buddy: 'cute', start: 'home', mode: 'day', mute: [], glass: true };   // buddy: 'cute' (lebendig) | 'plain' (ruhig) | 'off'
 try {
   const old = JSON.parse(localStorage.getItem('zweiplan-prefs') || 'null');
   if (old) { if (!(old.v >= 3)) { old.v = 3; if (old.start === 'cal') old.start = 'home'; } Object.assign(prefs, old); }   // vor 3.0 war „Kalender“ die Voreinstellung
@@ -32,11 +32,32 @@ function flatColor(css) {
   c.fillRect(0, 0, 1, 1);
   return `#${[...c.getImageData(0, 0, 1, 1).data].slice(0, 3).map(x => x.toString(16).padStart(2, '0')).join('')}`;
 }
+// Glas nur, wenn der Browser es kann und das Gerät nicht um weniger Transparenz oder mehr Kontrast bittet
+const PLAIN = ['(prefers-reduced-transparency: reduce)', '(prefers-contrast: more)'].map(q => matchMedia(q));
+const glassOk = () => (CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)')) && !PLAIN.some(m => m.matches);
+// Das weiche Licht hinter dem Glas: drei Scheine in den Farben der zwei. Als winziges Bild, das nur gestreckt wird – große Verläufe
+// in CSS rechnet Safari sonst bei jeder Bewegung neu.
+let lit = '', lamps = ['#4f46e5', '#4f46e5'];
+function shine(a = lamps[0], b = lamps[1]) {
+  lamps = [a, b];
+  const el = document.documentElement, dark = getComputedStyle(el).getPropertyValue('--ink').trim() === '#f4f3f8', key = `${a}${b}${dark}`;
+  if (el.dataset.glass !== 'on' || key === lit) return;
+  lit = key;
+  const c = document.createElement('canvas'), x = c.getContext('2d'), W = c.width = 60, H = c.height = 130;
+  for (const [color, px, py, rx, ry] of [[a, 0, .37, .85, .34], [b, 1, .6, .9, .38], [a, .1, .98, .9, .3]]) {
+    x.save(); x.translate(px * W, py * H); x.scale(rx * W, ry * H);
+    const g = x.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `${color}${dark ? '45' : '40'}`); g.addColorStop(1, `${color}00`);
+    x.fillStyle = g; x.fillRect(-1, -1, 2, 2); x.restore();
+  }
+  el.style.setProperty('--light', `url(${c.toDataURL()})`);
+}
 function applyPrefs(saveIt) {
   const el = document.documentElement;
   if (prefs.theme === 'auto') delete el.dataset.theme; else el.dataset.theme = prefs.theme;
   el.dataset.look = LOOKS.some(l => l[0] === prefs.look) ? prefs.look : 'indigo';
   el.dataset.buddy = ['cute', 'plain', 'off'].includes(prefs.buddy) ? prefs.buddy : 'cute';
+  el.dataset.glass = prefs.glass !== false && glassOk() ? 'on' : 'off';
+  shine();
   const bg = flatColor('var(--bg)');                                       // Farbe der Statusleiste mitziehen
   if (bg) for (const m of document.querySelectorAll('meta[name=theme-color]')) { m.removeAttribute('media'); m.content = bg; }
   if (saveIt) try { localStorage.setItem('zweiplan-prefs', JSON.stringify(prefs)); } catch { /* egal */ }
@@ -44,7 +65,7 @@ function applyPrefs(saveIt) {
 applyPrefs(false);
 { const t = new URLSearchParams(location.search).get('tab'); ui.tab = TAB_IDS.includes(t) ? t : TAB_IDS.includes(prefs.start) ? prefs.start : 'home'; }
 ui.mode = prefs.mode === 'week' ? 'week' : 'day';
-if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyPrefs(false));
+for (const m of [matchMedia('(prefers-color-scheme: dark)'), ...PLAIN]) m.addEventListener('change', () => applyPrefs(false));
 
 // ---- Zoom-Sperre: die App verhält sich wie eine App, nicht wie eine Webseite (immer an) ---------
 // iOS beachtet „user-scalable=no“ allein nicht: Zwei-Finger-Zoom und Doppeltipp-Zoom hier abfangen.
@@ -116,17 +137,19 @@ const views = {};
 
 function buildShell() {
   const tabBtn = t => h('button', { class: 'tab', type: 'button', 'data-tab': t.id, onclick: () => setTab(t.id) }, icon(t.icon), h('span', {}, t.label), h('i', { class: 'badge' }));
-  root.replaceChildren(
+  const head = h('div', { class: 'head' },
     h('header', { class: 'top' },
       h('div', { class: 'top-left', id: 'topLeft' }),
       duo(),
       h('div', { class: 'top-right' },
         h('button', { class: 'icon-btn', id: 'searchBtn', type: 'button', 'aria-label': 'Suchen', onclick: openSearch }, icon('search')),
         h('button', { class: 'icon-btn', id: 'btnSettings', type: 'button', 'aria-label': 'Einstellungen', onclick: openSettings }, icon('more')))),
-    h('button', { class: 'sync', id: 'syncBadge', type: 'button', onclick: openSettings }),
+    h('button', { class: 'sync', id: 'syncBadge', type: 'button', onclick: openSettings }));
+  root.replaceChildren(head,
     h('main', { id: 'view' }),
     h('nav', { class: 'tabs' }, h('i', { class: 'drop' }), TABS.slice(0, 2).map(tabBtn),
       h('button', { class: 'fab', id: 'fab', type: 'button', onclick: plus }, icon('plus')), TABS.slice(2).map(tabBtn)));
+  new ResizeObserver(() => document.documentElement.style.setProperty('--head', `${head.offsetHeight}px`)).observe(head);      // so viel hält die Ansicht oben frei
   setLines(whatMatters);
   duoLife();
 }
@@ -185,6 +208,8 @@ function update() {
   badge('shop', openShop); badge('todo', dueTodo, late ? 'late' : '');
   $('#fab').setAttribute('aria-label', plusLabel());
   const me = person(store.me), ot = person(M.other(store.me));
+  const two = ot.named ? [person('p1').color, person('p2').color] : [me.color, me.color];           // das Licht hinter dem Glas: eure zwei Farben
+  shine(...two);
   setDuo({ colors: [me.color, ot.color], solo: !ot.named, wear: S.duoWear(t, S.birthdays(store.all('event'), t).some(b => b.days === 0)) });
   const left = $('#topLeft');
   if (ui.tab === 'cal') {
@@ -1090,7 +1115,9 @@ function openSettings() {
     group('Du', name, colors),
     group('Aussehen', theme, looks,
       field('Beim Öffnen zeigen', seg([['home', 'Heute'], ['cal', 'Kalender'], ['shop', 'Einkauf'], ['todo', 'To-dos']], prefs.start, v => { prefs.start = v; applyPrefs(true); })),
-      field('Ihr zwei oben in der Leiste', seg([['cute', 'Lebendig'], ['plain', 'Ruhig'], ['off', 'Aus']], prefs.buddy, v => { prefs.buddy = v; applyPrefs(true); cheer('wink'); }))),
+      field('Ihr zwei oben in der Leiste', seg([['cute', 'Lebendig'], ['plain', 'Ruhig'], ['off', 'Aus']], prefs.buddy, v => { prefs.buddy = v; applyPrefs(true); cheer('wink'); })),
+      h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'glassBox', checked: prefs.glass !== false, onchange: e => { prefs.glass = e.target.checked; applyPrefs(true); } }), h('span', {}, 'Durchsichtiges Glas')),
+      glassOk() ? null : h('p', { class: 'hint' }, 'Dieses Gerät bittet um weniger Transparenz oder mehr Kontrast. Darum bleiben die Flächen hier fest.')),
     group('Mitteilungen',
       h('label', { class: 'switch' }, pushBox, h('span', {}, 'Mitteilungen auf diesem Gerät')),
       can ? h('p', { class: 'hint' }, `Du bekommst Bescheid, wenn ${ot.named ? ot.name : 'der andere'} etwas einträgt, vor Terminen und morgens mit dem Tagesüberblick.`)

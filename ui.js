@@ -138,7 +138,7 @@ export function toastAction(text, label, fn) {
 // main = die eigentliche Zeile; left/right = Listen von [Beschriftung, Aktion, Klasse?]
 let openRow = null, touched = null, heldTimer;
 const held = new Set();
-const closeRow = () => { if (openRow) { openRow.classList.remove('l', 'r'); openRow.firstChild.nextSibling.nextSibling.style.transform = ''; openRow = null; settle(); } };
+const closeRow = () => { if (openRow) { openRow.classList.remove('l', 'r'); openRow.firstChild.nextSibling.nextSibling.style.transform = ''; openRow.style.setProperty('--x', '0px'); openRow = null; settle(); } };
 // Neu zeichnen, ohne eine Zeile unter dem Finger wegzureißen: Liegt der Finger auf einer oder steht eine offen (zum Beispiel weil
 // gerade ein Abgleich ankommt), wird es nachgeholt, sobald sie zu ist. Der kurze Abstand lässt dem Tipp, der sie schließt, sein Ziel.
 export function whenCalm(fn) {
@@ -152,7 +152,7 @@ export function swipeRow(main, left, right) {
   const wrap = h('div', { class: 'sw' }, h('div', { class: 'sw-l' }, left.map(btn)), h('div', { class: 'sw-r' }, right.map(btn)), main);
   const WL = left.length ? 8 + left.length * 92 : 0, WR = right.length ? 8 + right.length * 92 : 0;
   let x0 = null, y0 = 0, dx = 0, lock = '', base = 0;
-  const set = x => { main.style.transform = x ? `translateX(${x}px)` : ''; };
+  const set = x => { main.style.transform = x ? `translateX(${x}px)` : ''; wrap.style.setProperty('--x', `${Math.abs(x)}px`); };
   wrap.addEventListener('touchstart', e => {
     e.stopPropagation();                                   // die Tagesansicht soll hier nicht mitblättern
     touched = e.touches.length === 1 ? wrap : null;

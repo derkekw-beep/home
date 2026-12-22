@@ -172,7 +172,7 @@ export function createHome(app) {
       toastAction(`${e.title}: ${dayText(e.date)}, ${M.fmtTime(e.start)}`, 'Rückgängig', () => store.remove(it.id));
     }
     app.openSheet('Was möchtest du eintragen?', h('div', { class: 'title-row' }, input), info, kinds, whoBox, h('div', { class: 'actions' },
-      h('button', { type: 'button', class: 'btn soft', id: 'plusMore', onclick: () => { const e = eventOf(); app.openEvent(null, input.value.trim() ? { title: e.title, date: e.date, icon: e.icon, who: e.who, rep: e.rep, dur: e.dur, ...(e.start !== undefined ? { start: e.start } : {}) } : {}); } }, 'Termin mit allen Angaben'), go));
+      h('button', { type: 'button', class: 'btn soft', id: 'plusMore', onclick: () => { const e = eventOf(); app.openEvent(null, input.value.trim() ? { title: e.title, date: e.date, icon: e.icon, who: e.who, rep: e.rep, dur: e.dur, ...(e.start !== undefined ? { start: e.start } : {}) } : {}); } }, 'Alle Angaben'), go));
     draw();
     focusSoon(input);
   }
